@@ -2,7 +2,9 @@
 
 - [x] Move the `pypower` package from `arras` to its own distribution (see `DESIGN.md` group 1, arras-energy/arras#95)
 - [x] Validation against the published case solutions and gridlabd's recordings (see `src/pypower/_validate/`)
-- [x] Create the `approved` and `priority: *` labels; GitHub Pages is enabled (source: GitHub Actions)
+- [x] Create the `approved` and `priority: *` labels
+- [ ] Confirm GitHub Pages uses the source "GitHub Actions" (Settings → Pages), so the Documentation workflow can deploy
+- [ ] Make the repository public, as the other module repositories are: `arras` CI and `arras.model.install_module()` install it anonymously with `pip install git+https://...`
 - [ ] First release (`YEAR.MONTH.0`), after arras-energy/arras#95 is on `arras` `main`
 
 # Module
