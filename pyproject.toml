@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+dependencies = {file=["requirements.txt"]}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["pypower*"]
+
+[project]
+name = "arras-pypower"
+version = "0.0.0"
+description = "Arras Energy GridLAB-D pypower module"
+authors = [
+    {name = "David P. Chassin <dchassin@eudoxys.com>"},
+    ]
+maintainers = [
+    {name = "David P. Chassin <dchassin@eudoxys.com>"},
+    ]
+readme = "README.md"
+requires-python = "== 3.12.*"
+keywords = ["github","python","arras","gridlabd","pypower","powerflow","opf","transmission"]
+license = "MIT"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3 :: Only",
+    ]
+dynamic=["dependencies"]
+
+[project.urls]
+Homepage = "https://github.com/arras-energy/arras-pypower"
+Documentation = "https://arras-energy.github.io/arras-pypower"
+Repository = "https://github.com/arras-energy/arras-pypower.git"
+Issues = "https://github.com/arras-energy/arras-pypower/issues"
+
+# the gridlabd pypower module (see arras.model.MODULE_ENTRY_POINTS)
+[project.entry-points."arras.modules"]
+pypower = "pypower:load"
+
+[tool.pytest.ini_options]
+testpaths = ["src/pypower/_test"]
+
+# Test coverage (CI runs `pytest --cov`; needs pytest-cov)
+[tool.coverage.run]
+source_pkgs = ["pypower"]
+omit = ["*/pypower/_test/*", "*/pypower/_validate/*"]
+branch = true
+relative_files = true
+
+[tool.coverage.paths]
+# CI installs non-editable: report site-packages files as the source tree
+source = ["src/pypower/","*/site-packages/pypower/"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+precision = 1

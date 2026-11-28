@@ -1,0 +1,7 @@
+# The Arras Energy GridLAB-D engine: the pypower module uses its model,
+# classes, modules, units, runner, exceptions, and exit codes, the private
+# helpers arras._core and arras._values, and the PYPOWER solver vendored as
+# arras._pypower (arras decisions 1.16, 1.18, 1.19)
+arras @ git+https://github.com/arras-energy/arras
+# also a dependency of arras (for arras._pypower); pypower uses it directly
+numpy

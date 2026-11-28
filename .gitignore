@@ -1,0 +1,11 @@
+__pycache__/
+build/
+.venv/
+*.egg-info
+.coverage
+coverage.xml
+htmlcov/
+.pytest_cache/
+
+# solver failure diagnostics that tests may write (stop_on_failure)
+pypower_failed*
