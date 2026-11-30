@@ -5,3 +5,8 @@
 arras @ git+https://github.com/arras-energy/arras
 # also a dependency of arras (for arras._pypower); pypower uses it directly
 numpy
+# the model editor (pypower.editor, from eudoxys/ppedit): Flask also comes with
+# arras (arras --edit); pandas reads and writes the tables the editor imports and exports
+flask
+pandas
+scipy

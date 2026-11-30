@@ -20,7 +20,9 @@ a model loads the module (`arras` decision 6.17).
 
 - Docs site: https://arras-energy.github.io/arras-pypower (pdoc from docstrings)
 - Maintainer: David P. Chassin
-- No CLI; the `arras` command runs models that use the module.
+- No console script; the `arras` command runs models that use the module, and
+  `arras --edit` opens the module's model editor, Arras PyPower
+  (`pypower.editor`, `python -m pypower.editor`).
 
 ## Where things are
 
@@ -59,6 +61,20 @@ arithmetic), and `arras._pypower` (the vendored PYPOWER 5.1.16).
 - `arras`'s `powerflow.substation` reads and writes a `pypower` `load`
   parent's `Vn`, `V`, `I`, `Z`, and `P` (decision 1.2); keep them, or
   change `arras` with them.
+
+## Model editor (`src/pypower/editor/`)
+
+Arras PyPower is eudoxys/ppedit imported (decision 1.8): ppedit's code,
+page, and tests, with the changes listed in `src/pypower/editor/README.md`.
+It keeps ppedit's house style (no spaces after commas in calls and
+signatures) and its design decisions, cited as "decision #N" of ppedit's
+`DESIGN.md`; don't reformat it. PYPOWER calls go to `arras._pypower`
+(never `import pypower` for PYPOWER: the name is this package's), and the
+built-in cases are `src/pypower/editor/cases/`. `pypower.editor`'s
+`__init__.py` must not import the server or the case module at import
+time: `arras.editor.editors()` loads the entry point to list editors
+(`arras` decision 16.6; `test_editor_arras.py` checks it). Record every
+change from ppedit in the editor's `README.md`.
 
 ## Build, test, docs
 

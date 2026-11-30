@@ -179,6 +179,14 @@ Examples
     ('GS', '+100 MVA')
     >>> Class.reset()
 
+Model editor
+------------
+
+`arras --edit` opens models that use the module in Arras PyPower,
+`pypower.editor` (the `arras.editors` entry point `pypower`, `arras`
+decision 16.6), a browser editor of the case tables imported from
+eudoxys/ppedit (decision 1.8).
+
 Caveats
 -------
 
@@ -302,7 +310,7 @@ __all__ = ["PypowerError", "Bus", "Branch", "Dcline", "Gen", "Gencost", "Geodata
     "Powerplant", "Powerline", "Relay", "Scada", "Shunt", "Transformer", "Weather",
     "load", "classes", "init", "precommit", "presync", "sync", "postsync", "commit",
     "bus", "branch", "dcline", "gen", "gencost", "geodata", "powerplant", "powerline", "relay",
-    "scada", "shunt", "transformer", "weather", "solver"]
+    "scada", "shunt", "transformer", "weather", "solver", "editor"]
 
 def load(model:Any) -> None:
     """Load the module into a model (the `arras.modules` entry point that

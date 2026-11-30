@@ -24,6 +24,7 @@ adds, moves, or deletes a file.
 - Port or change an autotest: `src/pypower/_test/data/` and its `README.md`; `src/pypower/_test/test_pypower_autotest.py`
 - Regenerate the case GLM files: `src/pypower/_test/data/make_cases.py` (run in that folder)
 - Re-run the validation: `src/pypower/_validate/validate_reference.py`; results in `src/pypower/_validate/README.md`
+- Change the model editor (Arras PyPower): `src/pypower/editor/` (record changes from ppedit in its `README.md`); tests in `src/pypower/editor/_test/`; the `arras --edit` API is `arras.editor` in `arras-energy/arras`
 - Update docs: the docstrings (pdoc), `README.md` (its examples are doctests)
 - Release: `pyproject.toml` version; see the eudoxys-package checklist
 
@@ -74,6 +75,33 @@ adds, moves, or deletes a file.
 | `src/pypower/_validate/README.md` | validation: inputs, procedure, results | |
 | `src/pypower/_validate/validate_reference.py` | error metrics against the case solutions and gridlabd's recordings | run by hand and by `_test/test_validate_reference.py` |
 
+## Model editor (Arras PyPower, from eudoxys/ppedit)
+
+| Path | Purpose | Notes |
+|---|---|---|
+| `src/pypower/editor/__init__.py` | package docs; `EDITOR` (`PypowerEditor`), the `arras.editors` entry point | lazy re-exports of `Case`, `create_app`, `main`; tested by `_test/test_editor_arras.py` |
+| `src/pypower/editor/__main__.py` | `python -m pypower.editor serve|convert|check` | the command `EDITOR.command()` runs |
+| `src/pypower/editor/README.md` | provenance (ppedit commit), the changes made, the funding acknowledgment | read by the About dialog (`server.about()`) |
+| `src/pypower/editor/LICENSE` | ppedit's MIT license | shown in the About dialog |
+| `src/pypower/editor/.gitignore` | test output | |
+| `src/pypower/editor/case.py` | `Case`: tables, load/save (`.py`, `.json`, `.glm`, `.raw`), edits, validation, PF/OPF | ppedit's core; tested by `_test/test_editor_case.py` and most tests |
+| `src/pypower/editor/server.py` | `create_app()`: Flask server and JSON API, `about()` | tested by `_test/test_editor_server.py` |
+| `src/pypower/editor/cli.py` | `main()`: serve, convert, check | tested by `_test/test_editor_cli.py` |
+| `src/pypower/editor/claude.py` | Agent tab sessions (Anthropic Messages API) | tested by `_test/test_editor_claude.py` (fake client) |
+| `src/pypower/editor/_branding.py` | `APP_NAME = "Arras PyPower"`, `APP_MARK` | private |
+| `src/pypower/editor/_cvxopf.py`, `src/pypower/editor/_dcline.py`, `src/pypower/editor/_psse.py`, `src/pypower/editor/_solveproc.py`, `src/pypower/editor/_tableio.py` | cvxopf solvers, DC line model (uses `arras._pypower.toggle_dcline`), PSS/E input, background solves, table import/export | private; tested by `_test/test_editor_<name>.py` |
+| `src/pypower/editor/static/index.html`, `src/pypower/editor/static/app.js`, `src/pypower/editor/static/style.css` | the editor page | `app.js` 4400 lines; read by section |
+| `src/pypower/editor/static/vendor/plotly-basic.min.js`, `src/pypower/editor/static/vendor/plotly-LICENSE.txt` | vendored Plotly (ppedit decision #2) | 1 MB minified; don't read |
+| `src/pypower/editor/cases/case*.py` | PYPOWER 5.1.16 built-in cases | unchanged from the sdist; `case300.py` 120 kB |
+| `src/pypower/editor/cases/README.md`, `src/pypower/editor/cases/LICENSE` | provenance and BSD license of the cases | |
+| `src/pypower/editor/_test/README.md` | how to run the editor tests, what each checks | |
+| `src/pypower/editor/_test/conftest.py` | `client` and `post` fixtures (Flask test client on `case9`) | |
+| `src/pypower/editor/_test/test_editor_*.py` | editor tests (ppedit's, renamed, and `test_editor_arras.py`) | fast, no network; cvxopf tests skipped unless installed |
+| `src/pypower/editor/_test/data/README.md` | provenance of the editor test data | |
+| `src/pypower/editor/_test/data/*.raw` | PSS/E test cases | curated (ppedit) |
+| `src/pypower/editor/_test/data/case3.glm`, `src/pypower/editor/_test/data/case9_dcline.py`, `src/pypower/editor/_test/data/case9_dcline_pypower_reference.json`, `src/pypower/editor/_test/data/case9_geodata.csv` | GLM, DC line, and geodata test cases | curated (ppedit) |
+| `src/pypower/editor/_test/data/t_case9_dcline.py` | PYPOWER 5.1.16 `t/t_case9_dcline.py` | unchanged from the sdist |
+
 ## Repository
 
 | Path | Purpose | Notes |
@@ -85,7 +113,7 @@ adds, moves, or deletes a file.
 | `CONTRIBUTING.md` | contributor guide | approved-issue rule |
 | `TODO.md` | roadmap | |
 | `pyproject.toml` | packaging, entry point, pytest and coverage settings | version here |
-| `requirements.txt` | dependencies (`arras` from GitHub, numpy) | |
+| `requirements.txt` | dependencies (`arras` from GitHub, numpy; flask, pandas, scipy for the editor) | |
 | `Makefile` | `make docs`, `make test`, `make manifest` | |
 | `conftest.py` | turns `arras` module installs off in tests | |
 | `LICENSE` | MIT | |
@@ -99,4 +127,4 @@ adds, moves, or deletes a file.
 
 ## Don't read
 
-`docs/` (generated), `htmlcov/`, `.venv/`, `*.egg-info/`, `src/pypower/_test/data/test_case14_weather.csv` and `test_case14_sensitivity.csv` in full, the `*_record.csv` files in full, `src/pypower/_test/data/case118.glm` in full.
+`docs/` (generated), `htmlcov/`, `.venv/`, `*.egg-info/`, `src/pypower/_test/data/test_case14_weather.csv` and `test_case14_sensitivity.csv` in full, the `*_record.csv` files in full, `src/pypower/_test/data/case118.glm` in full, `src/pypower/editor/static/vendor/`, `src/pypower/editor/cases/case300.py` in full.

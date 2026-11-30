@@ -7,6 +7,12 @@
 - [ ] Make the repository public, as the other module repositories are: `arras` CI and `arras.model.install_module()` install it anonymously with `pip install git+https://...`
 - [ ] First release (`YEAR.MONTH.0`), after arras-energy/arras#95 is on `arras` `main`
 
+# Model editor
+
+- [x] Arras PyPower, the module's editor for `arras --edit`, imported from eudoxys/ppedit (decision 1.8, #2)
+- [ ] Bring in later eudoxys/ppedit changes (`src/pypower/editor/README.md` records the commit imported)
+- [ ] Decide whether Arras PyPower keeps the other modules' objects of a GLM model when it saves (`arras` open question 16)
+
 # Module
 
 - [x] Classes `bus`, `branch`, `dcline`, `gen`, `gencost`, `geodata`, `load`, `powerplant`, `powerline`, `relay`, `scada`, `shunt`, `transformer`, `weather`, the module solvers, and the `pypower::` globals (decision 11.1)
