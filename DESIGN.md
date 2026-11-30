@@ -1,8 +1,9 @@
-# arras-energy/arras-pypower — package design (draft 1)
+# arras-energy/arras-pypower — package design (draft 2)
 
 Status: decisions 11.1 to 11.10 agreed for the `pypower` package in
 `arras-energy/arras` (#55), 2026-11-24, and moved here with the package
-(arras-energy/arras#95); package decisions (group 1) recorded 2026-11-28.
+(arras-energy/arras#95); package decisions (group 1) recorded 2026-11-28; the model editor
+(decision 1.8, #2) added 2026-11-30.
 
 ## Purpose
 
@@ -55,6 +56,7 @@ decision N".
 | 1.4 | Python 3.12 only (`requires-python = "== 3.12.*"`), as `arras`. CI pins `ubuntu-24.04` and Python 3.12, installs the package non-editable (with `arras` from its `main`), checks `MANIFEST.md`, runs pylint (informational) and the tests with coverage, and runs weekly as well, because `arras` changes without a push here. |
 | 1.5 | Documentation is pdoc from the docstrings, published with the coverage report at https://arras-energy.github.io/arras-pypower after Validation passes on `main`. The docstring style is `arras`'s (decision 1.7 there): Syntax, a spec-style Description, Examples with real output, Caveats, Differences from gridlabd, References. |
 | 1.6 | Validation compares the package's results with two independent references (`src/pypower/_validate/validate_reference.py`): the bus voltages of the published PYPOWER case solutions (`case14`, `case39`, `case57`, `case118`), within the tolerances of the gridlabd autotests that check them, and every value of the recordings that gridlabd wrote for the ported autotests, within the 6 significant digits of gridlabd's recorders. The results are recorded in `src/pypower/_validate/README.md`, and a test runs every case, so a value that moves outside its tolerance shows up as a test failure. There is no threshold other than these tolerances. |
+| 1.8 | The module's model editor for `arras --edit` (`arras` decision group 16) is Arras PyPower, `pypower.editor`: eudoxys/ppedit 0.5.1 (commit `6cf9fd1`) imported with its tests and renamed, registered as the `arras.editors` entry point `pypower = "pypower.editor:EDITOR"` (`arras` decision 16.6). PYPOWER cannot be installed beside this package (1.1), so the editor's PYPOWER calls go to `arras._pypower`, which gained PYPOWER's DC line modules for it (arras-energy/arras#113), and PYPOWER's built-in cases ship in `src/pypower/editor/cases/`. It opens `.glm` models that use the module, PYPOWER `.py` and `.json` cases, and PSS/E `.raw` files, and refuses gridlabd JSON models (`EDITOR.opens()`), since it reads PYPOWER's JSON format only. It edits the `module pypower` tables (bus, gen, branch, gencost, dcline) of a GLM model, not the module's other classes; saving a GLM model keeps the objects of the module's other classes and of other modules by default (`arras` decision 16.13): `EDITOR.owns` lists the classes it writes, and `case.save_glm()` merges them into the original model with `arras.editor.save_model()`, so each module writes its own objects. Dropping the rest needs the user to confirm. Flask and pandas become dependencies for it. ppedit's history stays in eudoxys/ppedit; the changes made are listed in `src/pypower/editor/README.md`. (2026-11-30, #2) |
 | 1.7 | The package moved from `arras` (`src/pypower/` at `arras` commit 3e7b450, 2026-11-28, arras-energy/arras#95) without its git history, which stays in `arras`. The vendored PYPOWER (`src/pypower/_pypower/`) stayed in `arras` as `arras._pypower`, and the property value helpers and C arithmetic of `_common.py` moved to `arras._values`, both unchanged except the package path (`arras` decisions 1.18, 1.19); `pypower._common` imports the helpers from there, and `pypower.solver` imports the solver. The rest of the code moved unchanged, except the citations of `arras` decisions and issues in docstrings, which now name `arras`, and a README doctest test added to `_test/test_pypower_module.py`. Decision 11.2 is edited for the new location of the solver. |
 
 ### 11. The `pypower` module
@@ -131,6 +133,15 @@ src/pypower/       gridlabd pypower module (group 11), entry point pypower:load
   _test/           pytest tests
     data/          gridlabd pypower autotests ported to arras; cases, make_cases.py, gridlabd outputs
   _validate/       results compared with the case solutions and gridlabd's recordings (1.6)
+  editor/          Arras PyPower, the model editor (1.8), from eudoxys/ppedit; entry point arras.editors pypower
+    __init__.py    package docs; EDITOR (PypowerEditor, arras.editor.Editor)
+    __main__.py    python -m pypower.editor serve|convert|check
+    case.py        Case: tables, file formats, edits, validation, PF/OPF (arras._pypower)
+    server.py      create_app(case, path, ...): Flask server and JSON API
+    cli.py, claude.py, _cvxopf.py, _dcline.py, _psse.py, _solveproc.py, _tableio.py, _branding.py
+    static/        the page (vanilla JS; vendored Plotly)
+    cases/         PYPOWER 5.1.16 built-in cases
+    _test/         ppedit's tests (test_editor_*.py) and test_editor_arras.py
 ```
 
 Dependencies on `arras`:
@@ -193,7 +204,8 @@ differences from the published case solutions (1.6).
 |---|---|
 | `arras` | ✔ `arras-energy/arras` `main` with arras-energy/arras#95: public modules, `arras._core`, `arras._values`, `arras._pypower` (1.1), and `Model.module_installer` (`arras` decision 6.17) for the tests |
 | `arras-assert`, `arras-tape` | test only: the ported autotests load `module assert;` and `module tape;` (1.3) |
-| third-party packages | numpy (directly) and scipy (through `arras._pypower`), both required by `arras` |
+| third-party packages | numpy (directly) and scipy (through `arras._pypower`), both required by `arras`; Flask (also required by `arras` for `arras --edit`), pandas, and scipy for the editor (1.8) |
+| `arras` editor API | `arras.editor` (`arras --edit`, `arras` decision group 16), arras-energy/arras#112, and the DC line modules of `arras._pypower`, arras-energy/arras#113 (1.8) |
 | `gridlabd` install | not needed; the recordings gridlabd wrote are committed (11.10) |
 
 ## Known issues to handle

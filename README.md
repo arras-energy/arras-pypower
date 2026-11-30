@@ -52,6 +52,18 @@ The classes are registered in gridlabd's order:
 
 The `powerflow` module of `arras` reads `pypower` objects too: a `substation` whose parent is a `pypower` `load` takes its voltage from the load and posts the distribution load to it.
 
+## Model editor
+
+`arras --edit` opens models that use `module pypower;` in Arras PyPower, the module's editor (`pypower.editor`): a browser editor of the bus, generator, branch, generator cost, DC line, and area tables, with a network diagram, checks, and PYPOWER power flow and optimal power flow. It is [eudoxys/ppedit](https://github.com/eudoxys/ppedit) imported into this package; it also opens PYPOWER `.py` and `.json` cases and PSS/E `.raw` files, and starts new models from PYPOWER's built-in cases. It runs on its own too:
+
+```bash
+arras --edit case14.glm
+python -m pypower.editor serve case14.glm
+python -m pypower.editor convert case14.py case14.glm
+```
+
+See the [`pypower.editor` documentation](https://arras-energy.github.io/arras-pypower/pypower/editor.html), and `src/pypower/editor/README.md` for what was changed from ppedit.
+
 ## Maintenance
 
 ```bash

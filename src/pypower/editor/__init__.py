@@ -1,0 +1,440 @@
+"""Arras PyPower: the model editor of the `pypower` module
+
+Arras PyPower is the browser editor that `arras --edit` opens for models
+that use `module pypower;`, and for PYPOWER `.py` and `.json` cases and
+PSS/E `.raw` files. It is [eudoxys/ppedit](https://github.com/eudoxys/ppedit)
+0.5.1 (commit `6cf9fd1`, 2026-11-25), imported into `arras-pypower` and
+renamed (arras-energy/arras-pypower#2): its modules are
+`pypower.editor.*`, its PYPOWER calls go to the PYPOWER 5.1.16 vendored in
+`arras` (`arras._pypower`, `arras` decision 1.19), and PYPOWER's built-in
+cases ship with it (`pypower.editor.case.CASES`). The changes are listed
+in `src/pypower/editor/README.md`; the editor's own license is
+`src/pypower/editor/LICENSE`.
+
+`pypower.editor.EDITOR` is the `arras.editors` entry point `pypower`
+(`arras.editor.Editor`, `arras` decision 16.6), so the Arras Energy page
+starts it with `python -m pypower.editor serve FILE --no-browser --host
+HOST -p PORT --token TOKEN`. It also runs on its own:
+
+    arras --edit case14.glm
+    python -m pypower.editor serve case14.glm
+
+Syntax
+------
+
+    python -m pypower.editor serve [FILE] [-g CSV] [-p PORT] [--host HOST] [--no-browser] [--token TOKEN] [-d] [-v] [-w]
+    python -m pypower.editor convert INPUT OUTPUT [-g CSV] [-d] [-v] [-w]
+    python -m pypower.editor check FILE [-d] [-v] [-w]
+    python -m pypower.editor --version
+
+Positional arguments
+--------------------
+
+  - `serve`: start the editor web server and open it in a browser
+
+  - `convert`: convert a case between `.py`, `.json`, and `.glm`, or from a
+    PSS/E `.raw` case (read only) to one of them
+
+  - `check`: print validation issues; exit code 1 if there are errors
+
+  - `FILE`, `INPUT`, `OUTPUT`: case files; the extension selects the format
+    (`INPUT` and `FILE` may also be PSS/E `.raw`, revisions 23 to 35)
+
+Optional arguments
+------------------
+
+  - `-d|--debug`: enable debug logging and traceback on exceptions
+
+  - `-g|--geodata CSV`: add bus locations from a CSV file with at least the
+    columns `BUS_I`, `LAT` and `LON` (other columns are kept as auxiliary
+    data) to the case being served or converted
+
+  - `-h|--help`: show this help message and exit
+
+  - `-p|--port PORT`: server port (default 8050)
+
+  - `--host HOST`: interface to listen on (default `127.0.0.1`)
+
+  - `--no-browser`: do not open a browser window
+
+  - `--token TOKEN`: session token the editor URL must carry (letters,
+    digits, `-`, `_`, `.`); default a new random token each time the server
+    starts. `serve` prints and opens `http://localhost:PORT/?token=TOKEN`;
+    the browser then keeps the token in a cookie, and requests without it
+    are refused, so other users and programs that can reach the port cannot
+    use the editor. Give a fixed token to restart a server without
+    reopening the page (the page's **Restart server** command does)
+
+  - `-v|--verbose`: enable `INFO:` messages on stderr (files loaded and
+    saved, and with `serve` each HTTP request; request lines are shown
+    only with this option, not with `-d` alone)
+
+  - `--version`: print `Arras PyPower` and the installed version, then exit
+
+  - `-w|--warning`: enable warning messages from python
+
+Description
+-----------
+
+`Arras PyPower` is a local web application for building and editing power system
+models used by the PYPOWER solver, either as PYPOWER case files or as
+Arras Energy GridLAB-D models that use `module pypower`. A Flask server
+holds one case in memory and exposes it through a JSON API; the browser
+page edits the bus, generator, branch, generator cost, DC line, DC line
+cost and area tables, draws the network, checks the case, and runs PYPOWER power flow
+and optimal power flow.
+
+Given a case file, `pypower.editor.Case` is expected to satisfy:
+
+  1. **Round trip.** `Case.load(path).dumps(fmt)` re-read with `Case.load`
+     gives the same tables for `py`, `json`, and `glm`, except the price
+     reference buses and names of `areas`, which GLM cannot hold (bus
+     `area` numbers are kept, and `areas` rows are rebuilt from them).
+
+  2. **Referential integrity.** Edits through `Case.set_value`,
+     `Case.add_row`, and `Case.delete_rows` never leave a generator, branch
+     or DC line, or an area's price reference bus, pointing to a bus that
+     does not exist: renumbering a bus renumbers its references, and
+     deleting a bus with connections (or that is a price reference bus) is
+     refused unless `cascade=True`. Renumbering an area in the `areas`
+     table renumbers the `area` of its buses.
+
+  3. **Cost alignment.** When the case has `gencost` (`dclinecost`), adding
+     or deleting a generator (DC line) adds or deletes its cost row(s).
+
+  4. **No code execution.** `.py` case files are parsed, never imported or
+     run, so a case file from elsewhere cannot run code on the server.
+
+  5. **Geodata.** Bus locations (`Case.geodata`, rows of `[BUS_I, LAT, LON,
+     aux...]` with auxiliary column names in `Case.geotags`) are read from a
+     CSV file, from the `geodata` (and `geotags`) keys of a `.py`/`.json`
+     case, or from GLM bus `latitude`/`longitude` and `pp_geodata` objects
+     (a runtime class holding the auxiliary values, parent the bus), and are
+     written back the same way. Renumbering a bus renumbers its geodata and deleting a
+     bus deletes its geodata.
+
+  6. **Time series.** A case may carry a time series of bus `Pd`/`Qd`,
+     generator `Pmin`/`Pmax` and DC line `Pmin`/`Pmax` by step
+     (`Case.series`, set with `Case.set_series` or read from a data file on
+     the *Multistep* tab; issue #124). It is saved in `.py` and `.json` cases
+     (not GLM) and follows the case as references do: renumbering a bus
+     renames its columns, and deleting buses, generators or DC lines drops
+     their columns and renumbers the rows after them. *Run OPF ▾ ›
+     Multistep* (`Case.solve(..., multistep=True)`) solves every step as
+     one cvxopf problem and returns one result per step; the step's values
+     replace the case values in that step only. A *panel* sets one value
+     (`Case.set_series_panel`): steps in rows and one column per table row
+     number or geohash cell, a cell's value shared among the elements whose
+     bus geodata lies in it (in proportion to their case values, equally,
+     or whole to each). A case holds several named series (one per import,
+     e.g. a load profile and a generator limit profile); multistep OPF
+     combines them (`Case.combined_series`): by time when every series has
+     a time column (the times common to all), else step by step (same
+     number of steps); a value given by several series is their sum.
+     The solve may cover only a window of the combined steps (`window` of
+     `Case.solve`, `Case.series_window`; the *Multistep OPF window* start
+     and stop on the Multistep tab, limited to the series range; issue
+     #157).
+     Multistep builder options (`multistep` of the cvxopf solve options,
+     `pypower.editor._cvxopf.MULTISTEP_OPTIONS`) choose the temporal assembly and
+     cvxopf `OPFOptions` such as branch limits and the lossy DC loss weight.
+
+The *Agent* tab runs any number of agent sessions that read and edit the
+case through the same checked, undoable edits as the browser, optionally
+using web data or local files. Sessions can also read the multistep time
+series, the last solution (from the page or the session, each multistep
+step included) and the Issues tab's case issues and solver messages, and
+run a multistep OPF. The agent is chosen in the *Settings* tab
+(*Agents*); the only one is Claude (`pypower.editor.claude`), which needs an
+Anthropic API key: the server default (`ANTHROPIC_API_KEY` or
+`~/.anthropic`), or a key or a key file on the server machine given in the
+*Settings* tab.
+
+*Open ▾* opens a case file chosen on the browser's computer (*Local file…*)
+or downloaded from an `http`/`https` URL typed in the menu (*From URL*). The
+Arras PyPower server downloads the URL (`pypower.editor.server.download_case`, at most
+`pypower.editor.server.DOWNLOAD_LIMIT` bytes), so the server machine needs network
+access to that host. A GitHub file page link (`.../blob/...`) is changed
+to its raw file link, and other web pages are refused. The extension of the URL path selects the format, and
+`.py` cases are parsed, never executed. Neither kind has a file path until
+it is saved with *Save as*, or a folder is chosen in the top bar.
+
+The top bar shows the folder of the open file (the full path is its
+tooltip). Clicking it opens a folder chooser that browses folders on the
+server machine (`POST /api/folders`, `pypower.editor.server.list_folder`); *Use
+this folder* moves the file path into the chosen folder (`POST
+/api/folder`) without writing anything, keeping the file name (or the case
+name with `.glm` when there is no path). *Save* then writes it there.
+
+The page takes optional URL parameters, so another tool can open it ready to
+show (pptools `pprun` does): `?solve=pf` or `?solve=opf` runs that solver
+when the page loads (`&algorithm=NAME` picks a PF algorithm or OPF solver as
+in `POST /api/solve`, else the default), and `?view=NAME` opens the tab
+`NAME` (`network`, `case`, `multistep`, `results`, `issues`, `agent`,
+`settings`, or a table name such as `bus`; the former tab names `tables`,
+`series` and `claude` open the Case, Multistep and Agent tabs).
+Unknown values are ignored, and a solver error is shown as usual.
+
+Each case table can be imported from and exported to a data file
+(*Import…*, *Export ▾*; `POST /api/table/import`, `GET /api/table/export`),
+read and written with pandas in the format of the file extension (`.csv`,
+`.tsv`, `.json`, optionally compressed, `.parquet`, `.feather`, `.xlsx`;
+see `pypower.editor.server`). With no rows selected, import appends rows and export
+writes all rows; with rows selected, import replaces them
+(`pypower.editor.Case.import_rows`, same columns and row count) and export writes
+only them.
+
+The network diagram has a *Geodata* layout, available when the case has
+geodata, that places buses at their locations on a map (Web Mercator) with
+optional USGS satellite imagery, Census TIGERweb roads, and state and county
+boundaries and names. Buses without geodata are drawn next to their located
+neighbors (dashed) or left out. Clicking where several buses overlap lists
+them to choose from.
+
+A search box in the network toolbar finds a bus (by number or geodata
+text) or a branch or DC line (by its two bus numbers, or all those at a
+bus) and selects it for editing; several matches are listed to choose from.
+
+What is not promised
+--------------------
+
+  - One case per server, held in memory, for one user on the local machine.
+    Requests must carry the session token `serve` prints (`--token`), but
+    traffic is plain HTTP, so the token is visible to anyone who can watch
+    the network: do not expose the server on a shared network.
+
+  - Only the solver-layer GLM objects (`bus`, `gen`, `branch`, `gencost`,
+    `dcline`) are edited; other `module pypower` objects (`load`,
+    `powerplant`, ...) and other modules are reported on load and dropped on
+    save. GLM preprocessor directives (`#include`, `#input`, `#begin`, ...)
+    are not expanded; a GLM whose buses come only from them is refused with
+    an error naming the files to open instead.
+
+  - PSS/E `.raw` cases (revisions 23 to 35) are read, not written, and
+    are converted as MATPOWER's `psse2mpc` does (see `pypower.editor._psse`):
+    names and the data PYPOWER cannot hold (owners, zones, magnetizing
+    admittance, impedance correction, switched shunt blocks other than the
+    initial susceptance, VSC and multi-terminal DC lines, FACTS devices,
+    ...) are listed when the case is opened and dropped; constant current
+    and admittance loads become constant power at the case voltage; each
+    3-winding transformer adds a star bus; there are no cost rows.
+
+  - `storage` (Arras PyPower's own table, issue #128) is written to GLM as
+    `pp_storage` runtime-class objects, parent the generator that
+    discharges it; only multistep CVXOPF OPF models it (other solves warn
+    and run its generator as an ordinary generator), and charging and
+    discharging in the same step are not excluded.
+
+  - `areas` is not written to GLM (there is no GridLAB-D object for it).
+    `dclinecost` is written to GLM as `dclinecost` runtime-class objects
+    with the `pypower.gencost` properties, parent the DC line (GridLAB-D
+    keeps them but does not solve with them). `areas` is not passed to the solver: the
+    per-area results (`Case.solve`) are sums over the bus `area` column, and
+    an area's price is the OPF `lam_P` at its price reference bus.
+
+  - DC lines are solved with Arras PyPower's own implementation of the
+    `pypower.toggle_dcline` model (that function fails with current numpy).
+    As in PYPOWER, power flow does not enforce the DC line reactive power
+    limits, and a DC line terminal bus becomes a PV bus held at the line's
+    voltage setpoint (taking precedence over a generator's `Vg` at that
+    bus). A bus connected only by DC lines is still isolated, so its DC
+    lines are not solved.
+
+  - The force-directed layout is not geography and its positions are not
+    saved; bus positions are kept only as geodata, which the diagram does not
+    edit (load a CSV or edit the case file). Map layers are fetched by the
+    browser from public U.S. government map services (USGS The National Map,
+    Census Bureau TIGERweb): they need network access, cover the United
+    States only, and are not cached by `Arras PyPower`. GLM output writes
+    auxiliary geodata as `pp_geodata` objects; tags that are not GLM
+    property names are renamed (e.g. `KV level` to `KV_level`). In the classic style a bus with both generation and load
+    is drawn as a generator (circle); its label shows both MW values. The
+    one-line style computes its own layered layout from the topology (it
+    is not dragged); each line has a column at each of its buses joined by
+    one horizontal segment, which keeps bus bars short but makes large
+    meshed cases wide, and lines that skip rows still cross bus bars.
+    Clicking a one-line load switch sets that bus's `Pd` and `Qd` to 0 and
+    keeps their values in server memory (with the undo history) to restore
+    on the next click; they are not saved in the case file, and editing
+    `Pd` or `Qd`, renumbering or deleting the bus, or opening another case
+    forgets them.
+    Label choices (**Labels ▾**) are kept in the browser, not in the case.
+    Labels are not moved to make room: a data label that would overlap
+    another label or a bus symbol is not drawn (bus numbers always are), so
+    a dense diagram shows few data labels until zoomed in; the popup shown
+    over a bus or branch lists the chosen items anyway.
+
+  - Claude sessions send the case data they read, and the files and web
+    pages they use, to the Anthropic API; they are kept in server memory
+    only and end when the server stops. Changes Claude makes are checked
+    like any other edit but not reviewed: look at them (and undo them)
+    before saving.
+
+  - Buses with no in-service branch are solved as isolated (type NONE)
+    without changing the case.
+
+  - Run OPF offers only the OPF solvers whose Python module is installed
+    (`pypower.editor.case.solvers`); PIPS (AC and DC) ships with `pypower`, while
+    IPOPT, CPLEX, MOSEK and Gurobi are offered when their modules are
+    present but are not tested by Arras PyPower. A DC OPF solution has flat
+    voltages, no reactive power and no losses; applying it copies those
+    into the case.
+
+  - The cvxopf solvers (`CVXOPF-*`, offered when cvxopf is installed)
+    report no LMPs or multipliers; ignore reactive power costs; model DC
+    lines without `loss0`, terminal reactive power or voltage set points
+    (the copper plate ignores DC lines and has no branch flows); and
+    give the SOCP relaxation's voltages, which need not be AC feasible
+    (the log says whether they are). The cvxopf DC network-flow model has no
+    voltage angles. The cvxopf solve options (Settings tab, `options` of
+    `pypower.editor.Case.solve`) cover numerical preparation, solver choice,
+    solver output and solver options; cvxopf's device models (storage,
+    nondispatchable units, curtailable loads) are not offered. From the
+    editor, a `CVXOPF-*` solve runs in a separate process that reports
+    its progress and that *Stop* ends at any point (issue #130); PYPOWER
+    solves cannot be stopped.
+
+  - Multistep OPF (issue #124) needs a `CVXOPF-*` solver and a time series.
+    The steps share one problem but nothing couples them: there are no ramp
+    limits, unit commitment or storage. Per-step generator limits are
+    constraints Arras PyPower adds to cvxopf's problem (cvxopf has none), so they
+    need the default preparation. The diagram draws the case loads, not the
+    step's; the Results tab, solution columns and dispatch show the step.
+    Full AC multistep memory grows with the number of steps inside cvxopf
+    (about 0.5 GB per step on case118 and 2.3 GB on `wecc240_2020`), so
+    long AC horizons do not fit in memory; the DC models are light.
+    Series columns name generators and DC lines by row number, which is
+    kept up to date only by edits made in Arras PyPower. Full AC (`CVXOPF-AC`)
+    multistep problems need memory in proportion to the number of steps
+    in cvxopf (about 0.5 GB per step for `case118`); the DC models need
+    far less.
+
+  - The extended (result) columns shown in the tables after a solve
+    (`pypower.editor.case.RESULT_COLUMNS`, the `extended` rows of
+    `pypower.editor.Case.solve`) are not part of the case: they are not edited,
+    saved, imported or kept after the next edit (table export includes
+    them while they are shown). Multipliers are given
+    only by the PYPOWER OPF solvers, as PYPOWER computes them.
+
+  - Solver messages (`messages` of a solution, listed on the Issues tab)
+    report what the solver reports and what Arras PyPower changed to solve the
+    case; they are not a diagnosis of why a solve failed. The `detail` of a
+    warning (its physical meaning and the constraints involved) covers the
+    warnings Arras PyPower knows; other cvxopf and Python warnings have none, and
+    its text may need revising as cvxopf changes.
+
+Data
+----
+
+Columns follow `pypower.caseformat`; units are listed in `pypower.editor.case.COLUMNS`.
+
+```mermaid
+flowchart LR
+    file[(.py / .json / .glm)] <--> Case
+    raw[(PSS/E .raw)] --> Case
+    csv[(geodata .csv)] --> Case
+    maps[USGS / TIGERweb map services] --> browser
+    Case <-->|JSON API| server[Flask server]
+    server <--> browser[Browser editor]
+    Case --> solver[PYPOWER runpf / runopf]
+    server <-->|tools| claude[Claude sessions]
+    claude <--> api[Anthropic API]
+    web[(web data)] --> claude
+    files[(local files)] --> claude
+```
+
+Examples
+--------
+
+The [examples](https://github.com/eudoxys/ppedit/tree/main/examples) folder
+of eudoxys/ppedit contains example models from the PYPOWER IEEE cases, the
+WECC 240 model, and the IEEE 118 model with time-series data for multistep
+OPF; they were not imported. The PYPOWER cases are the editor's built-in
+cases (*Open › Built-in case*).
+"""
+
+import os
+import sys
+
+from arras.editor import Editor, EditorError
+
+try:
+    import importlib.metadata
+    __version__ = importlib.metadata.version("arras-pypower")
+except Exception: # pylint: disable=broad-exception-caught
+    __version__ = "dev"
+
+PPEDIT_VERSION = "0.5.1"
+"""Version of eudoxys/ppedit imported as this editor (commit `6cf9fd1`)"""
+
+_CASES = os.path.join(os.path.dirname(os.path.abspath(__file__)),"cases")
+
+class PypowerEditor(Editor):
+    """The `pypower` module's editor for `arras --edit` (`arras.editor.Editor`)
+
+    Opens `.glm` models that use `module pypower;`, and PYPOWER `.py` and
+    `.json` cases and PSS/E `.raw` files (`.json` files that are gridlabd
+    models, with a `modules` section, are refused: the editor reads
+    PYPOWER's JSON case format only). New models are `.glm`, `.py`, or
+    `.json`, empty or from a built-in PYPOWER case. Saving a GLM model keeps
+    the objects of the module's other classes and of other modules
+    (`owns`, `arras.editor.save_model()`).
+    """
+
+    module = "pypower"
+    title = "Arras PyPower"
+    formats = ("glm","py","json","raw")
+    new_formats = ("glm","py","json")
+    owns = ("pypower.bus","pypower.gen","pypower.branch","pypower.gencost","pypower.dcline",
+        "dclinecost","pp_storage","pp_geodata")
+    """The classes the editor writes (`pypower.editor.case.GLM_OWNS`); saving a
+    GLM model keeps the objects of the others (`arras` decision 16.13)"""
+
+    def command(self,path:str,host:str,port:int,token:str) -> list[str]:
+        """`python -m pypower.editor serve PATH --no-browser --host HOST -p PORT --token TOKEN`"""
+        return [sys.executable,"-m","pypower.editor","serve",path,"--no-browser",
+            "--host",host,"-p",str(port),"--token",token]
+
+    def opens(self,path:str) -> bool:
+        """Refuse gridlabd JSON models (a `modules` section); PYPOWER JSON cases open"""
+        if not path.lower().endswith(".json"):
+            return True
+        from arras.editor import model_modules # pylint: disable=import-outside-toplevel
+        try:
+            return not model_modules(path)
+        except EditorError:
+            return False
+
+    def templates(self) -> list[str]:
+        """The built-in PYPOWER cases (`pypower.editor.case.builtin_cases()`)"""
+        from pypower.editor.case import builtin_cases # pylint: disable=import-outside-toplevel
+        return builtin_cases()
+
+    def new_model(self,path:str,template:str|None=None) -> None:
+        """Write an empty case named for the file, or built-in case `template`, to `path`"""
+        from pypower.editor.case import Case, CaseError # pylint: disable=import-outside-toplevel
+        try:
+            case = Case.builtin(template) if template \
+                else Case(name=os.path.splitext(os.path.basename(path))[0])
+            case.save(path)
+        except (CaseError,OSError) as err:
+            raise EditorError(str(err)) from err
+
+EDITOR = PypowerEditor()
+"""The `arras.editors` entry point `pypower`"""
+
+_LAZY = {
+    "Case":"pypower.editor.case","CaseError":"pypower.editor.case","COLUMNS":"pypower.editor.case",
+    "TABLES":"pypower.editor.case","builtin_cases":"pypower.editor.case",
+    "create_app":"pypower.editor.server","main":"pypower.editor.cli",
+    }
+
+def __getattr__(name):
+    # the editor's classes are imported when first used, so that loading the
+    # entry point (EDITOR) does not import the server (arras decision 16.6)
+    if name in _LAZY:
+        from importlib import import_module # pylint: disable=import-outside-toplevel
+        return getattr(import_module(_LAZY[name]),name)
+    raise AttributeError(f"module 'pypower.editor' has no attribute '{name}'")
+
+__all__ = ["EDITOR","PypowerEditor","case","server","cli","claude"]
