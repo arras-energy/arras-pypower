@@ -107,3 +107,17 @@ def test_page_server_lists_editor(tmp_path):
             assert len(json.load(state)["case"]["tables"]["bus"]) == 14
     finally:
         app.config["SERVERS"].stop_all()
+
+def test_glm_output_loads_in_arras(tmp_path):
+    """The GLM the editor writes is read by arras with the pypower classes (units, classes)"""
+    from arras.model import Model # pylint: disable=import-outside-toplevel
+    for name in ["case9","case30",os.path.join(DATA,"case9_dcline.py")]:
+        case = pypower.editor.Case.load(name) if name.endswith(".py") else pypower.editor.Case.builtin(name)
+        path = str(tmp_path/"out.glm")
+        case.save(path)
+        model = Model(path)
+        assert len([o for o in model.objects.values() if o.oclass.name == "bus"]) == case.size()["bus"]
+
+def test_owns():
+    from pypower.editor.case import GLM_OWNS # pylint: disable=import-outside-toplevel
+    assert EDITOR.owns == GLM_OWNS

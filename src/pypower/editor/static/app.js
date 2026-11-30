@@ -260,6 +260,7 @@ async function api(path, body, { background = false } = {}) {
   if (!res.ok || data.error) {
     const err = new Error(data.error || `HTTP ${res.status}`);
     err.confirm = !!data.confirm;
+    err.retry = data.retry; // fields to send again when the user confirms
     throw err;
   }
   return data;
@@ -4039,14 +4040,23 @@ function downloadUrl(url) {
 
 async function saveTo(path) {
   const body = path ? { path } : {};
+  let messages = [];
   try {
-    await api("/api/save", body).then(setState);
+    const state = await api("/api/save", body);
+    messages = state.messages || [];
+    setState(state);
   } catch (err) {
     if (!err.confirm) return toast(err.message, true);
-    if (!confirm(`${err.message}.\n\nOverwrite the file anyway? Use Save as to keep the original.`)) return;
-    await act("/api/save", { ...body, force: true });
+    if (!confirm(`${err.message}.\n\nSave anyway? Use Save as to keep the original.`)) return;
+    // the server says what to send again (keep the other content, or drop it)
+    let state = null;
+    try { state = await api("/api/save", { ...body, ...(err.retry || { force: true }) }); }
+    catch (again) { return toast(again.message, true); }
+    messages = state.messages || [];
+    setState(state);
   }
-  toast(`Saved ${S.state.path}`);
+  // references to deleted buses, generators, ... that the save could not keep
+  toast(messages.length ? `Saved ${S.state.path}: ${messages.join("; ")}` : `Saved ${S.state.path}`, messages.length > 0);
 }
 
 // Folder chooser (#folder-menu): the top bar shows the open file's folder;

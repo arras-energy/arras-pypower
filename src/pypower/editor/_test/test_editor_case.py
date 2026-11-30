@@ -243,7 +243,7 @@ def test_apply_result():
     assert case.tables["bus"][8][7] == pytest.approx(result["bus"][8]["Vm"])
 
 def test_glm_other_content_noted():
-    """Clock, other modules, and directives are reported as not kept"""
+    """Clock, other modules, and directives are reported as not edited"""
     text = """#set suppress_repeat_messages=FALSE
 clock { starttime "2020-01-01 00:00:00"; }
 module tape;

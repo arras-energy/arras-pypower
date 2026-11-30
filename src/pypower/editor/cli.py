@@ -74,7 +74,7 @@ def main(argv:list[str]|None=None) -> int:
         warnings.simplefilter("ignore")
 
     try:
-        from pypower.editor.case import Case # pylint: disable=import-outside-toplevel
+        from pypower.editor.case import Case, save_glm # pylint: disable=import-outside-toplevel
         if args.command == "convert":
             if len(args.files) != 2:
                 raise ValueError("convert needs INPUT and OUTPUT files")
@@ -83,7 +83,13 @@ def main(argv:list[str]|None=None) -> int:
                 print(f"WARNING [Arras PyPower]: {note}",file=sys.stderr)
             if args.geodata:
                 case.load_geodata(args.geodata)
-            case.save(args.files[1])
+            source,target = args.files
+            if case.notes and target.lower().endswith(".glm") and source.lower().endswith(".glm"):
+                # keep the content this editor does not edit (arras decision 16.13)
+                for note in save_glm(case,target,source):
+                    print(f"WARNING [Arras PyPower]: {note}",file=sys.stderr)
+            else:
+                case.save(target)
             return 0
         if args.command == "check":
             if len(args.files) != 1:

@@ -45,7 +45,22 @@ Changes made to the ppedit files, and only these:
 6. `cli.py` reads its arguments with `parse_intermixed_args()`, so that
    options can come between the files (`convert -v IN OUT`), which
    `parse_args()` refuses on Python 3.12.3.
-7. `__init__.py`: a new head of the docstring, `EDITOR`
+7. GLM units: `gen.apf` is written without a unit (ppedit wrote `pu`),
+   because the `pypower` `gen` class declares it unitless and `arras`
+   refuses a unit on a unitless property.
+8. Saving keeps the content the editor does not edit (`arras` decision
+   16.13): saving to GLM a case read from a GLM file with other objects
+   (the module's other classes, other modules, the clock, ...) calls
+   `case.save_glm()`, which merges the case's objects into the original
+   model with `arras.editor.save_model()` (`GLM_OWNS`, `PypowerEditor.owns`)
+   instead of dropping the rest. `POST /api/save` gains `keep` (default
+   true), returns `messages` (references to deleted objects), and its 409
+   answers carry `retry`, the fields the page sends again after the user
+   confirms: before expanding the macros of the source file, and before
+   dropping content that cannot be kept. `python -m pypower.editor convert`
+   keeps the content from GLM to GLM. ppedit's notes say "not edited"
+   instead of "not kept".
+9. `__init__.py`: a new head of the docstring, `EDITOR`
    (`PypowerEditor`, the `arras.editor.Editor` of the module), and the
    package's classes imported on first use, so that loading the entry
    point does not import the server.

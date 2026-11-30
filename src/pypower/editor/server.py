@@ -157,10 +157,17 @@ open case was read, see `pypower.editor.Case.source`, or `null`), and `loads_off
   - `POST /api/geodata`: `{"filename": ..., "text": ...}` (CSV upload),
     `{"path": ...}` (server CSV file), or `{"clear": true}`; replaces the
     case geodata (see `pypower.editor.Case.load_geodata`) as one undoable edit
-  - `POST /api/save`: `{"path"?, "force"?}` write to the open file or to
-    `path`; when the case was read from a GLM file with content Arras PyPower does
-    not edit (`case.notes`), overwriting an existing file returns status 409
-    with `"confirm": true` unless `force` is true
+  - `POST /api/save`: `{"path"?, "keep"?, "force"?}` write to the open file
+    or to `path`. When the case was read from a GLM file with content Arras
+    PyPower does not edit (`case.notes`), saving to GLM keeps that content
+    (`keep`, default true; `pypower.editor.case.save_glm()`, `arras`
+    decision 16.13), and the state has `messages` (the references that
+    could not be kept). Status 409 with `"confirm": true` and `retry` (the
+    fields to send again) asks first when the source file has macros, which
+    the save expands (`retry` `{"force": true}`); when the content cannot
+    be kept (`{"keep": false, "force": true}`: drop it); and when saving to
+    `.py` or `.json`, or with `keep` false, over an existing file would
+    drop it (`{"force": true}`)
   - `POST /api/folders`: `{"path"?}` list a folder on the server machine
     (default: the open file's folder, else the server's working directory)
     for the page's folder chooser; returns `{"path", "parent", "folders",
@@ -215,7 +222,7 @@ from html import escape as html_escape
 from flask import Flask, jsonify, request, send_from_directory, Response, redirect
 
 from pypower.editor.case import Case, CaseError, COLUMNS, RESULT_COLUMNS, TABLES, FORMATS, INPUT_FORMATS, \
-    builtin_cases, solvers, writable_format
+    builtin_cases, solvers, writable_format, save_glm, has_macros
 from pypower.editor import _branding as branding
 from pypower.editor.claude import Sessions
 from pypower.editor._solveproc import SolveJob, describe
@@ -1080,10 +1087,25 @@ def create_app(case:Case|None=None,path:str|None=None,allow_remote:bool=False,
             if not path:
                 raise CaseError("no file name: use Save as or Download")
             path = os.path.abspath(os.path.expanduser(path))
-            writable_format(path)
+            fmt = writable_format(path)
+            source = editor.path if editor.path and editor.path.lower().endswith(".glm") \
+                and os.path.isfile(editor.path) else None
+            if fmt == "glm" and editor.case.notes and source and data.get("keep",True):
+                # keep the content Arras PyPower does not edit (arras decision 16.13)
+                if has_macros(source) and not data.get("force"):
+                    return jsonify(error="saving keeps the content Arras PyPower does not edit, but "
+                        "rewrites the file with arras.model, which expands its macros (#include, "
+                        "#define, ...) and drops its comments",confirm=True,retry={"force":True}),409
+                try:
+                    messages = save_glm(editor.case,path,source)
+                except CaseError as err:
+                    return jsonify(error=f"the content Arras PyPower does not edit cannot be kept ({err}); "
+                        "saving drops it",confirm=True,retry={"keep":False,"force":True}),409
+                editor.path,editor.dirty = path,False
+                return jsonify(editor.state() | {"messages":messages})
             if editor.case.notes and os.path.exists(path) and not data.get("force"):
                 return jsonify(error="saving would drop content that Arras PyPower does not edit ("
-                    + "; ".join(editor.case.notes) + ")",confirm=True),409
+                    + "; ".join(editor.case.notes) + ")",confirm=True,retry={"force":True}),409
             editor.case.save(path)
             editor.case.notes = []
             editor.path,editor.dirty = path,False

@@ -11,7 +11,7 @@
 
 - [x] Arras PyPower, the module's editor for `arras --edit`, imported from eudoxys/ppedit (decision 1.8, #2)
 - [ ] Bring in later eudoxys/ppedit changes (`src/pypower/editor/README.md` records the commit imported)
-- [ ] Decide whether Arras PyPower keeps the other modules' objects of a GLM model when it saves (`arras` open question 16)
+- [x] Keep the other objects of a GLM model when saving (`arras` decision 16.13, `case.save_glm()`)
 
 # Module
 

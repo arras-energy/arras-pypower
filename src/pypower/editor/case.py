@@ -80,9 +80,12 @@ Caveats
 
   - Only the solver-layer objects of `module pypower` are edited. Other
     objects in a GLM file (`load`, `powerplant`, `powerline`, `relay`,
-    `shunt`, `transformer`, `scada`, `weather`, `geodata`, ...) are counted
-    and reported by `Case.load()` but are not kept, so saving to GLM drops
-    them.
+    `shunt`, `transformer`, `scada`, `weather`, `geodata`, the objects of
+    other modules, ...) are counted and reported by `Case.load()`
+    (`Case.notes`) but not read into the case. The editor and
+    `python -m pypower.editor convert` keep them when they save to GLM
+    (`save_glm()`, `arras.editor.save_model()`, `arras` decision 16.13);
+    `Case.save()` alone, and saving to `.py` or `.json`, drop them.
 
   - GridLAB-D `module pypower` has no areas object, so `areas` is not
     written to GLM (each bus keeps its `area`); a comment in the output says
@@ -375,7 +378,7 @@ GLM_UNITS = {
         "mBase":"MVA","Pmax":"MW","Pmin":"MW","Pc1":"MW","Pc2":"MW",
         "Qc1min":"MVAr","Qc1max":"MVAr","Qc2min":"MVAr","Qc2max":"MVAr",
         "ramp_agc":"MW/min","ramp_10":"MW","ramp_30":"MW",
-        "ramp_q":"MVAr/min","apf":"pu"},
+        "ramp_q":"MVAr/min"},
     "branch": {"r":"pu.Ohm","x":"pu.Ohm","b":"pu.S","rateA":"MVA",
         "rateB":"MVA","rateC":"MVA","ratio":"pu","angle":"deg",
         "angmin":"deg","angmax":"deg"},
@@ -383,7 +386,8 @@ GLM_UNITS = {
         "QminF":"MVAr","QmaxF":"MVAr","QminT":"MVAr","QmaxT":"MVAr",
         "loss0":"MW","loss1":"MW/MW"},
 }
-"""Units written to GLM, matching `gridlabd convert -t pypower`"""
+"""Units written to GLM, matching `gridlabd convert -t pypower` and the
+property units of the `pypower` classes (`apf` has none; ppedit wrote `pu`)"""
 
 FORMATS = {".py":"py",".json":"json",".glm":"glm"}
 """File extensions and the format each is read and written in"""
@@ -3344,8 +3348,8 @@ def _parse_glm(text):
     if directives:
         others["# directive"] = directives
     if others:
-        notes.append("not kept (only module pypower bus, gen, branch, gencost and dcline data "
-            "are edited): "
+        notes.append("not edited (only module pypower bus, gen, branch, gencost and dcline data "
+            "are edited; saving to GLM keeps the rest, saving to .py or .json drops it): "
             + ", ".join(f"{v} {k}" for k,v in sorted(others.items())))
     return data,notes
 
@@ -3400,3 +3404,46 @@ def _glm_geodata(geodata,tags,objects,buses,notes):
     # locations without auxiliary values keep their place after the others
     out += [row[:3]+[""]*len(tags) for left in rows.values() for row in left]
     return out,tags
+
+GLM_OWNS = ("pypower.bus","pypower.gen","pypower.branch","pypower.gencost","pypower.dcline",
+    DCLINECOST_CLASS,STORAGE_CLASS,GEODATA_CLASS)
+"""Classes whose objects the GLM output writes (`PypowerEditor.owns`); the
+others are kept by `save_glm()`"""
+
+def has_macros(path:str) -> bool:
+    """Whether a GLM file has `#` directives (macros), which `save_glm()` expands"""
+    try:
+        with open(path,encoding="utf-8",errors="replace") as fh:
+            return any(line.lstrip().startswith("#") for line in _strip_comments(fh.read()).splitlines())
+    except OSError:
+        return False
+
+def save_glm(case:"Case",path:str,source:str|None=None) -> list[str]:
+    """Write `case` to the GLM file `path`, keeping the other objects of `source`
+
+    The objects of `GLM_OWNS` in `source` (default: `path`, when it exists)
+    are replaced by the case's; every other part of the model (the clock,
+    the objects of the module's other classes and of other modules, and
+    their references to the case's objects by name) is kept, as each module
+    writes it (`arras.editor.save_model()`, `arras` decision 16.13). The
+    file is rewritten by `arras.model`: comments are dropped and macros
+    expanded (`has_macros()`).
+
+    Returns:
+
+      - `list[str]`: notes on what could not be kept (e.g. a reference to a
+        bus that was deleted)
+
+    Exceptions:
+
+      - `CaseError`: the source model cannot be read with `arras.model`
+        (e.g. a module it uses is not installed), or the file cannot be
+        written
+    """
+    from arras.editor import save_model, EditorError # pylint: disable=import-outside-toplevel
+    try:
+        notes = save_model(path,case.dumps("glm"),GLM_OWNS,source)
+    except EditorError as err:
+        raise CaseError(str(err)) from err
+    _logger.info("saved %s (other objects kept): %s",path,case.size())
+    return notes

@@ -376,13 +376,19 @@ class PypowerEditor(Editor):
     `.json` cases and PSS/E `.raw` files (`.json` files that are gridlabd
     models, with a `modules` section, are refused: the editor reads
     PYPOWER's JSON case format only). New models are `.glm`, `.py`, or
-    `.json`, empty or from a built-in PYPOWER case.
+    `.json`, empty or from a built-in PYPOWER case. Saving a GLM model keeps
+    the objects of the module's other classes and of other modules
+    (`owns`, `arras.editor.save_model()`).
     """
 
     module = "pypower"
     title = "Arras PyPower"
     formats = ("glm","py","json","raw")
     new_formats = ("glm","py","json")
+    owns = ("pypower.bus","pypower.gen","pypower.branch","pypower.gencost","pypower.dcline",
+        "dclinecost","pp_storage","pp_geodata")
+    """The classes the editor writes (`pypower.editor.case.GLM_OWNS`); saving a
+    GLM model keeps the objects of the others (`arras` decision 16.13)"""
 
     def command(self,path:str,host:str,port:int,token:str) -> list[str]:
         """`python -m pypower.editor serve PATH --no-browser --host HOST -p PORT --token TOKEN`"""
@@ -427,8 +433,8 @@ def __getattr__(name):
     # the editor's classes are imported when first used, so that loading the
     # entry point (EDITOR) does not import the server (arras decision 16.6)
     if name in _LAZY:
-        import importlib # pylint: disable=import-outside-toplevel
-        return getattr(importlib.import_module(_LAZY[name]),name)
+        from importlib import import_module # pylint: disable=import-outside-toplevel
+        return getattr(import_module(_LAZY[name]),name)
     raise AttributeError(f"module 'pypower.editor' has no attribute '{name}'")
 
 __all__ = ["EDITOR","PypowerEditor","case","server","cli","claude"]
