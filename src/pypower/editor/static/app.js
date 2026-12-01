@@ -4,6 +4,17 @@
 const APP_NAME = document.querySelector('meta[name="app-name"]')?.content || "Arras PyPower";
 "use strict";
 
+// The page runs inside the Arras Energy page (arras UIDESIGN.md, decision 16.16):
+// the `embed` URL parameter is that page's origin. The Arras Energy page shows
+// the top bar and the tab bar, and the Results, Issues, Agent and Settings
+// tabs; this page exports its tabs (Network, Case, Multistep), its solvers
+// (Run PF, Run OPF), its display units, its state, results and issues with
+// window.postMessage (the page protocol, arras.editor.PROTOCOL), and follows
+// the commands it receives (onMessage). Opened on its own, it says so.
+const PROTOCOL = 1;
+const EMBED = (() => { try { return new URL(new URLSearchParams(location.search).get("embed") || "").origin; } catch (_) { return null; } })();
+function send(msg) { if (EMBED && window.parent !== window) window.parent.postMessage({ arras: PROTOCOL, ...msg }, EMBED); }
+
 const S = {
   meta: null,          // columns, tables, builtin cases
   state: null,         // editor state from the server
@@ -12,17 +23,14 @@ const S = {
   precision: null,     // decimal places by unit (set from loadPrecision below)
   selected: { bus: new Set(), gen: new Set(), branch: new Set(), gencost: new Set(), dcline: new Set(), dclinecost: new Set(), storage: new Set(), areas: new Set() },
   filter: "",
-  resSort: {},         // Results table title -> {col, dir} (see block)
   tableSort: {},       // case table -> {col, dir} (see tableOrder)
   claude: null,        // Claude sessions from /api/claude
   step: 0,             // step of a multistep solution shown (issue #124, stepView)
   seriesName: null,    // series shown on the Multistep tab ("" = all combined; currentSeries)
   seriesStep: { on: false, step: 0 }, // step chosen on the Multistep tab (renderSeriesStep; combined steps from 0)
   seriesWindow: null,  // combined steps a multistep OPF solves: {first, last, key} (renderSeriesWindow, issue #157)
-  stepsTab: "data",    // Results Steps block: "data" (table) or "plot" (stepsPlot)
   seriesTab: "data",   // Multistep tab series view: "data" (table) or "plot" (seriesPlot)
   seriesCols: {},      // series name -> column names shown (seriesShown; default: the SERIES_COLS largest)
-  issueOpen: null,     // message of the solver warning whose detail is open (Issues tab)
   pos: {},             // bus_i -> {x, y}
   zoom: { k: 1, x: 0, y: 0 },
   pick: null,          // {kind: "bus"|"branch"|"dcline", index}
@@ -219,13 +227,6 @@ function busyRefresh() {
   if (busy.timer) return;  // still within BUSY_DELAY
   const oldest = [...busy.items.values()].reduce((a, b) => (a.t0 <= b.t0 ? a : b));
   const ms = performance.now() - oldest.t0;
-  // the status sits at the right end of the tab bar, no wider than the space after the last tab
-  const tabs = $("#tabs").getBoundingClientRect(), text = el.querySelector(".busy-text");
-  if (tabs.height) {
-    const last = [...$("#tabs").children].reduce((r, b) => Math.max(r, b.getBoundingClientRect().right), tabs.left);
-    text.style.top = `${tabs.top + tabs.height / 2}px`;
-    text.style.maxWidth = `${Math.max(140, tabs.right - last - 40)}px`;
-  }
   const label = el.querySelector(".busy-label");
   label.textContent = oldest.label + "…" + (ms >= BUSY_ELAPSED ? ` ${Math.floor(ms / 1000)} s` : "")
     + (busy.detail ? ` · ${busy.detail}` : "");
@@ -328,55 +329,129 @@ const OPF_NO_COST = "Run OPF is disabled: OPF needs generator cost data (gencost
 
 function renderChrome() {
   const st = S.state, c = st.case;
-  const name = $("#case-name");
-  if (document.activeElement !== name) name.value = c.name;
-  $("#dirty").hidden = !st.dirty;
-  $("#case-path > .path-text").textContent = "\u200e" + (st.path ? splitPath(st.path).dir : "not saved to a file") + "\u200e"; // LRMs: keep LTR order in the rtl span
-  $("#case-path").title = (st.path || "Not saved to a file") + "\nClick to choose the folder to save in";
-  $("#save-btn").disabled = !st.path;
-  $("#undo-btn").disabled = !st.can_undo;
-  $("#redo-btn").disabled = !st.can_redo;
-  const noCost = !c.tables.gencost.length;
-  // one solve at a time (the server refuses another): both menus wait while one runs
-  const solving = !!S.solving;
-  $("#opf-btn").disabled = noCost || solving;
-  $("#pf-btn").disabled = solving;
-  $("#opf-wrap").title = solving ? SOLVING : noCost ? OPF_NO_COST : "Run an optimal power flow: choose the solver";
   for (const el of [$("#baseMVA"), $("#version")]) {
     if (document.activeElement !== el) el.value = el.id === "baseMVA" ? c.baseMVA : c.version;
   }
   for (const t of S.meta.tables) $(`[data-count="${t}"]`).textContent = c.tables[t].length;
-  const comb = c.series_combined;
-  $("#series-count").textContent = c.series.length ? (comb && comb.steps ? comb.steps : "!") : "";
-  $$("#opf-menu [data-multistep]").forEach(b => {
-    b.disabled = !comb || !!comb.error;
-    b.title = !comb ? "Import a time series on the Multistep tab first"
-      : comb.error ? `The series cannot be combined: ${comb.error}`
-      : (w => w.first > 0 || w.last < comb.steps - 1
-        ? `Solve steps ${w.first + 1} to ${w.last + 1} (${comb.index[w.first]} to ${comb.index[w.last]}) of the ${comb.steps} steps of the ${c.series.length > 1 ? `${c.series.length} combined series` : "time series"} as one OPF (window set on the Multistep tab)`
-        : `Solve the ${comb.steps} steps of the ${c.series.length > 1 ? `${c.series.length} combined series` : "time series"} as one OPF`)(seriesWindow());
-  });
-  // Issues tab: case issues plus the last solve's messages (issue #89); red
-  // dot for errors, yellow for warnings only
-  const msgs = solverMessages();
-  const all = [...st.issues, ...msgs];
-  const errs = all.filter(i => i.level === "error").length;
-  const warns = all.length - errs;
-  const ic = $("#issue-count");
-  ic.textContent = all.length || "";
-  ic.className = "count issues" + (errs ? " has-err" : warns ? " has-warn" : "");
-  const idot = $("#issue-dot");
-  idot.className = "status-dot" + (errs ? " fail" : warns ? " warn" : "");
-  idot.title = ic.title = `${errs} error(s), ${warns} warning(s)` + (msgs.length ? ` (${msgs.length} from the last solve)` : "");
-  const dot = $("#result-dot");
-  dot.className = "status-dot" + (st.result ? (st.result.success ? " ok" : " fail") : "");
-  const busy = claudeBusy();
-  $("#agent-dot").className = "status-dot" + (busy ? " ok" : "");
-  $("#agent-dot").title = busy ? "An agent session is working" : "";
-  document.title = `${st.dirty ? "• " : ""}${c.name} — ${APP_NAME}`;
-  const isTable = S.meta.tables.includes(S.view);
-  $$("#tabs > button").forEach(b => b.classList.toggle("active", b.dataset.view === S.view || (isTable && b.dataset.view === "case")));
   $$("#table-tabs > button").forEach(b => b.classList.toggle("active", b.dataset.view === S.view));
+  document.title = `${st.dirty ? "• " : ""}${c.name} — ${APP_NAME}`;
+  exportAll();
+}
+
+// ---------------------------------------------------------------- page protocol
+
+// What this page exports to the Arras Energy page: each message is sent only
+// when it changed (emit); results and issues are rebuilt only when the state
+// or the step shown changed.
+const sent = {};
+function emit(type, payload) {
+  const key = JSON.stringify(payload);
+  if (sent[type] === key) return;
+  sent[type] = key;
+  send({ type, ...payload });
+}
+let exported = { state: null, step: -1 };
+function exportAll() {
+  if (!EMBED || !S.state || !S.meta) return;
+  const st = S.state, c = st.case, comb = c.series_combined;
+  emit("ui", {
+    tabs: [
+      { id: "network", title: "Network", tooltip: "Network diagram" },
+      { id: "case", title: "Case", tooltip: "Case data tables" },
+      { id: "multistep", title: "Multistep", tooltip: "Time series of case values for multistep OPF",
+        count: c.series.length ? String(comb && comb.steps ? comb.steps : "!") : null },
+    ],
+    solvers: solversExport(),
+    units: PRECISION_UNITS.map(([key, label]) => ({ key, label, default: PRECISION_DEFAULTS[key] })),
+    settings: true, agent: true, agents: (S.claude && S.claude.agents) || Object.keys(AGENT_NAMES),
+  });
+  emit("state", { name: c.name, path: st.path, dirty: !!st.dirty, can_undo: !!st.can_undo, can_redo: !!st.can_redo });
+  if (exported.state !== st || exported.step !== S.step) {
+    exported = { state: st, step: S.step };
+    emit("results", { results: resultsPayload() });
+    emit("issues", { issues: issuesPayload() });
+  }
+}
+
+// The tab of the Arras Energy page that shows view `view`
+function tabOf(view) {
+  if (S.meta.tables.includes(view)) return "case";
+  return view === "series" ? "multistep" : view;
+}
+
+// Ask the Arras Energy page to show one of its tabs (results, issues) or ours
+function showShell(page) { send({ type: "tab", page }); }
+
+// Height of the module's settings section, which the Arras Energy page shows
+// above its standard settings
+let settingsObserver = null;
+function reportSettingsHeight() {
+  const el = $("#view-settings .settings");
+  const report = () => send({ type: "height", page: "settings", height: Math.ceil(el.getBoundingClientRect().height) });
+  if (!settingsObserver && window.ResizeObserver) { settingsObserver = new ResizeObserver(report); settingsObserver.observe(el); }
+  report();
+}
+
+// The standard settings of the Arras Energy page (arras decision 16.18):
+// display precision by unit key (null: full precision; missing keys keep the
+// defaults), missing values on import, and the agent and its API key source
+function applySettings(m) {
+  S.precision = { ...PRECISION_DEFAULTS, ...(m.precision || {}) };
+  if (typeof m.dropna === "string") S.dropna = m.dropna;
+  if (m.agent) S.agent = { ...AGENT_DEFAULTS, ...m.agent };
+  if (S.state) renderView();
+}
+
+// Commands from the Arras Energy page
+async function onMessage(m) {
+  switch (m.type) {
+    case "show": show(m.page); break;
+    case "undo": await act("/api/undo").catch(() => {}); break;
+    case "redo": await act("/api/redo").catch(() => {}); break;
+    case "save":
+      try { send({ type: "reply", id: m.id, ok: true, notes: await saveCase(m.retry || null) }); }
+      catch (err) {
+        send({ type: "reply", id: m.id, ok: false, error: err.message, confirm: !!err.confirm,
+          retry: err.retry || (err.confirm ? { force: true } : null) });
+      }
+      break;
+    case "solve": {
+      if (S.solving) { toast("A solver is running: wait for it to finish", true); break; }
+      const kind = m.solver === "opf" ? "opf" : "pf";
+      const item = String(m.item || ""), multistep = item.startsWith("multistep:");
+      await runSolve(kind, solveRequest(kind, multistep ? item.slice(10) : (item || null), multistep)).catch(() => {});
+      break;
+    }
+    case "settings": applySettings(m); break;
+    case "action": if (m.id === "apply") await applySolution().catch(() => {}); break;
+    case "step": {
+      const r = S.state.result;
+      if (r && hasSteps(r.base || r)) { setStep(+m.step); exportAll(); }
+      break;
+    }
+    case "goto": {
+      const g = m.goto || {};
+      if (!g.table) break;
+      if (g.row !== null && g.row !== undefined) goto(g.table, g.row, g.column); else show(g.table);
+      showShell(tabOf(S.view));
+      break;
+    }
+    default: break;
+  }
+}
+
+// Ask a yes/no question in this page, with a dialog of its own: browsers may
+// refuse the confirm() boxes of a page in a frame of another origin
+function ask(message, ok = "OK") {
+  const d = $("#ask-dialog");
+  return new Promise(resolve => {
+    let answer = false;
+    const yes = h("button", { class: "primary", onclick: () => { answer = true; d.close(); } }, ok);
+    d.replaceChildren(h("p", {}, message), h("div", { class: "close-row" }, h("button", { onclick: () => d.close() }, "Cancel"), yes));
+    d.onclose = () => resolve(answer);
+    d.showModal();
+    yes.focus();
+  });
 }
 
 // The Case tab opens the table shown last (S.table); the table tabs below
@@ -386,6 +461,7 @@ function renderChrome() {
 function show(view) {
   if (view === "claude") view = "agent";  // former tab name (issue #133)
   if (view === "series") view = "multistep";
+  if (view === "results" || view === "issues") return showShell(view);  // pages of the Arras Energy page
   if (view === "case" || view === "tables") view = S.table;
   if (S.meta.tables.includes(view)) S.table = view;
   S.view = view;
@@ -397,70 +473,19 @@ function renderView() {
   const isTable = S.meta.tables.includes(S.view);
   $$(".view").forEach(v => v.classList.remove("active"));
   if (isTable) { $("#view-table").classList.add("active"); renderTable(S.view); }
-  else if (S.view === "network") { $("#view-network").classList.add("active"); renderNetwork(); }
-  else if (S.view === "results") { $("#view-results").classList.add("active"); renderResults(); }
   else if (S.view === "multistep") { $("#view-series").classList.add("active"); renderSeries(); }
   else if (S.view === "agent") { $("#view-agent").classList.add("active"); renderClaude(); }
-  else if (S.view === "settings") { $("#view-settings").classList.add("active"); renderSettings(); }
-  else { $("#view-issues").classList.add("active"); renderIssues(); }
+  else if (S.view === "settings") { $("#view-settings").classList.add("active"); renderSettings(); reportSettingsHeight(); }
+  else { S.view = "network"; $("#view-network").classList.add("active"); renderNetwork(); }
 }
 
 // ---------------------------------------------------------------- settings
 
-// Display precision group (issue #70): decimal places per unit, blank for
-// full precision; saved in localStorage and applied when tables re-render.
+// The module's own settings: case settings (index.html) and the cvxopf
+// options; the Settings tab of the Arras Energy page shows them above its
+// standard settings (display precision, data import, agents; applySettings)
 function renderSettings() {
-  const save = () => { try { localStorage.setItem("arras-pypower.precision", JSON.stringify(S.precision)); } catch (_) { /* storage unavailable */ } };
-  const rows = PRECISION_UNITS.map(([key, label]) => {
-    const inp = h("input", { type: "number", min: 0, max: 15, step: 1, class: "num", placeholder: "full",
-      value: S.precision[key] ?? "", "aria-label": `Decimal places for ${label}`,
-      onchange: e => {
-        const t = e.target.value.trim(), n = Math.round(Number(t));
-        S.precision[key] = t === "" || !Number.isFinite(n) ? null : Math.min(15, Math.max(0, n));
-        e.target.value = S.precision[key] ?? "";
-        save();
-      } });
-    return h("label", {}, h("span", {}, label), inp);
-  });
-  $("#precision-settings").replaceChildren(...rows,
-    h("div", { class: "hint" }, "Decimal places shown in the case tables; blank shows full precision. A value of exactly 0 shows as 0. Editing a cell shows its full value."),
-    h("div", {}, h("button", { onclick: () => { S.precision = { ...PRECISION_DEFAULTS }; save(); renderSettings(); } }, "Reset to defaults")));
-  $("#import-settings").replaceChildren(
-    h("label", {}, h("span", {}, "Missing values"), dropnaSelect("dropna-setting")),
-    h("div", { class: "hint" }, "Applied when table rows, a series file or a panel are read (Import…), before the data is checked. "
-      + "“Any missing value” drops a row or column with at least one empty or NaN cell; “empty” drops only those with no value at all. "
-      + "In series files the time column is never dropped and a missing time does not count."));
   renderCvxopfSettings();
-  renderAgentSettings();
-}
-
-// Agents group (issue #133): agent back end and API key source for new sessions
-function renderAgentSettings() {
-  const a = S.agent;
-  const save = () => { try { localStorage.setItem("arras-pypower.agent", JSON.stringify(S.agent)); } catch (_) { /* storage unavailable */ } };
-  const set = (key, value) => { a[key] = value; save(); renderAgentSettings(); };
-  const agents = (S.claude && S.claude.agents) || Object.keys(AGENT_NAMES);
-  const agent = h("select", { "aria-label": "Agent", onchange: e => set("agent", e.target.value) },
-    ...agents.map(x => h("option", { value: x, selected: a.agent === x }, AGENT_NAMES[x] || x)));
-  const source = h("select", { "aria-label": "API key source", onchange: e => set("keySource", e.target.value) },
-    h("option", { value: "default", selected: a.keySource === "default" }, "Server default (ANTHROPIC_API_KEY or ~/.anthropic)"),
-    h("option", { value: "text", selected: a.keySource === "text" }, "Key text"),
-    h("option", { value: "file", selected: a.keySource === "file" }, "Key file on the server"));
-  const rows = [h("label", {}, h("span", {}, "Agent"), agent), h("label", {}, h("span", {}, "API key"), source)];
-  if (a.keySource === "text") {
-    rows.push(h("label", {}, h("span", {}, "Key text"), h("input", { type: "password", class: "text wide", value: a.key,
-      autocomplete: "off", spellcheck: "false", placeholder: "sk-ant-…", "aria-label": "API key text",
-      onchange: e => { a.key = e.target.value.trim(); save(); } })));
-  } else if (a.keySource === "file") {
-    rows.push(h("label", {}, h("span", {}, "Key file"), h("input", { class: "text wide", value: a.keyFile,
-      spellcheck: "false", placeholder: "e.g. ~/.anthropic-arras", "aria-label": "API key file on the server",
-      onchange: e => { a.keyFile = e.target.value.trim(); save(); } })));
-  }
-  $("#agent-settings").replaceChildren(...rows,
-    h("div", { class: "hint" }, "Used by new sessions in the Agent tab; running sessions keep the key they started with. "
-      + "Key text is kept in this browser's storage in plain text; a key file keeps it on the server machine "
-      + "instead (its first line is read when a session starts)."),
-    h("div", {}, h("button", { onclick: () => { S.agent = { ...AGENT_DEFAULTS }; save(); renderAgentSettings(); } }, "Reset to defaults")));
 }
 
 // cvxopf solve options group (issue #88): only when cvxopf is installed
@@ -1178,8 +1203,8 @@ async function deleteRows() {
     const nd = S.state.case.tables.dcline.filter(b => nums.has(b[0]) || nums.has(b[1])).length;
     const na = S.state.case.tables.areas.filter(a => nums.has(a[1])).length;
     if (ng || nb || nd || na) {
-      if (!confirm(`Deleting ${rows.length} bus(es) also deletes ${ng} generator(s), ${nb} branch(es) and ${nd} DC line(s) connected to them` +
-        (na ? `, and ${na} area row(s) that use them as price reference bus` : "") + ". Continue?")) return;
+      if (!(await ask(`Deleting ${rows.length} bus(es) also deletes ${ng} generator(s), ${nb} branch(es) and ${nd} DC line(s) connected to them` +
+        (na ? `, and ${na} area row(s) that use them as price reference bus` : "") + ". Continue?", "Delete"))) return;
       cascade = true;
     }
   }
@@ -1405,7 +1430,7 @@ async function pickArea(a) {
   // open the areas row of area a in the inspector; an area with no row asks to add one
   const T = S.state.case.tables, i = T.areas.findIndex(r => r[0] === a);
   if (i >= 0) return pick("areas", i);
-  if (!confirm(`Area ${a} has no row in the areas table. Add one?`)) return;
+  if (!(await ask(`Area ${a} has no row in the areas table. Add one?`, "Add"))) return;
   // its price reference bus as Case._price_ref chooses it: the REF bus, else the bus
   // with the most in-service generating capacity, else the first bus
   const inside = T.bus.filter(b => b[6] === a), cap = new Map();
@@ -3421,26 +3446,25 @@ function setupNetworkEvents() {
   }, { passive: false });
 }
 
-// ---------------------------------------------------------------- results
+// ---------------------------------------------------------------- results and issues
+
+// The Results and Issues tabs are pages of the Arras Energy page (arras
+// decision 16.19): resultsPayload() and issuesPayload() give what they show,
+// and exportAll() sends them after every load, edit, save, and solve.
 
 const FORMAT_NAMES = { py: "PYPOWER case (.py)", json: "PYPOWER JSON case (.json)",
   glm: "GridLAB-D module pypower model (.glm)", raw: "PSS/E RAW case (.raw)" };
 
 // How the open case was read (state.source): file, format, rows read, and the
 // conversion notes (data not kept); stays until another case is opened.
-function sourceReport() {
+function sourceNotes() {
   const src = S.state.source;
-  if (!src) return null;
+  if (!src) return [];
   const fmtName = (FORMAT_NAMES[src.format] || src.format) + (src.revision ? `, revision ${src.revision}` : "");
   const names = { bus: "buses", gen: "generators", branch: "branches", gencost: "generator costs",
     dcline: "DC lines", dclinecost: "DC line costs", storage: "storage units", areas: "areas" };
   const rows = S.meta.tables.filter(t => src.size[t]).map(t => `${src.size[t]} ${names[t] || t}`).join(", ") || "no rows";
-  return h("div", { class: "res-block source-report" },
-    h("h3", {}, `Opened ${src.file}`),
-    h("div", { class: "hint" }, `${fmtName}: ${rows}`),
-    src.notes.length
-      ? h("ul", { class: "source-notes" }, src.notes.map(n => h("li", {}, n)))
-      : h("div", { class: "hint" }, "Everything in the file was read."));
+  return [{ title: `Opened ${src.file}`, items: [`${fmtName}: ${rows}`, ...(src.notes.length ? src.notes : ["Everything in the file was read."])] }];
 }
 
 // A multistep solution (result.steps, issue #124) is shown one step at a time:
@@ -3461,42 +3485,6 @@ function setStep(k) {
   S.state.result = stepView(S.state.result);
   renderView();
 }
-function stepPicker(r) {
-  const n = r.steps.length, m = r.multistep;
-  const sel = h("select", { "aria-label": "Time step shown", onchange: e => setStep(+e.target.value) },
-    r.steps.map((s, i) => h("option", { value: i, selected: i === r.step }, `${i + 1}: ${s.label}`)));
-  return h("div", { class: "step-picker" },
-    h("span", {}, "Step"),
-    h("button", { title: "Previous step", disabled: r.step === 0, onclick: () => setStep(r.step - 1) }, "◀"),
-    sel,
-    h("button", { title: "Next step", disabled: r.step === n - 1, onclick: () => setStep(r.step + 1) }, "▶"),
-    h("span", { class: "hint" }, `of ${n}, ${m.delta} h each` + (m.window && m.total && n < m.total ? ` (steps ${m.window[0] + 1} to ${m.window[1] + 1} of the ${m.total}-step series)` : "") + `; the diagram and table solution columns show this step (loads drawn on the diagram are the case values; see the Multistep tab)`));
-}
-function stepTable(r) {
-  // with modeled storage: net storage output (discharge - charge) and energy stored at the step's end
-  const stores = r.steps.some(s => (s.storage || []).some(x => x.solved));
-  const rows = r.steps.map((s, i) => {
-    const pg = s.gen.reduce((a, g) => a + g.Pg, 0), pd = (s.areas || []).reduce((a, x) => a + x.Pd, 0);
-    const st = (s.storage || []).filter(x => x.solved);
-    return [i + 1, s.label, fmt(s.objective, 2), fmt(pg, 2), fmt(pd, 2), fmt(s.losses_MW, 2)]
-      .concat(stores ? [fmt(st.reduce((a, x) => a + x.Pdis - x.Pch, 0), 2), fmt(st.reduce((a, x) => a + (x.E ?? 0), 0), 2)] : []);
-  });
-  const head = ["step", "time", "cost $/h", "Pg MW", "Pd MW", "loss MW"].concat(stores ? ["storage MW", "stored MWh"] : []);
-  return block("Steps", head, rows, r.steps.map((_, i) => i === r.step ? Array(head.length).fill("current") : []), "wide");
-}
-// Steps block of a multistep result: a tab bar picks the table (stepTable) or
-// an interactive time-series plot of the same columns (stepsPlot, Plotly).
-function stepsBlock(r) {
-  const tab = (key, text) => h("button", { role: "tab", class: "steps-tab" + (S.stepsTab === key ? " active" : ""),
-    "aria-selected": String(S.stepsTab === key), onclick: () => { S.stepsTab = key; renderView(); } }, text);
-  const bar = h("div", { class: "steps-tabs", role: "tablist", "aria-label": "Steps view" }, tab("data", "Data"), tab("plot", "Plot"));
-  if (S.stepsTab !== "plot") {
-    const table = stepTable(r);
-    table.querySelector("h3").append(bar);
-    return table;
-  }
-  return h("div", { class: "res-block wide" }, h("h3", {}, "Steps", bar), stepsPlot(r));
-}
 // Plotly is vendored (pypower/editor/static/vendor, decision #2) and loaded on first use
 let plotlyLoad = null;
 function loadPlotly() {
@@ -3510,178 +3498,80 @@ function loadPlotly() {
   });
   return plotlyLoad;
 }
-// x values of the steps: times when every label starts with a date and time
-// (STEP_TIME; the UTC offset is dropped, so times show as labelled), else numbers
-function stepAxis(r) {
-  const times = r.steps.map(s => { const m = STEP_TIME.exec(String(s.label)); return m ? `${m[1]} ${m[2]}` : null; });
-  return times.every(x => x) ? { x: times, title: "time", date: true } : { x: r.steps.map((_, i) => i + 1), title: "step", date: false };
+
+const loadText = L => L === null || L === undefined ? "unrated" : `${fmt(L, 0)}%`;
+
+// Steps of a multistep result, one row per step
+function stepsTable(r) {
+  // with modeled storage: net storage output (discharge - charge) and energy stored at the step's end
+  const stores = r.steps.some(s => (s.storage || []).some(x => x.solved));
+  const rows = r.steps.map((s, i) => {
+    const pg = s.gen.reduce((a, g) => a + g.Pg, 0), pd = (s.areas || []).reduce((a, x) => a + x.Pd, 0);
+    const st = (s.storage || []).filter(x => x.solved);
+    return [i + 1, s.label, fmt(s.objective, 2), fmt(pg, 2), fmt(pd, 2), fmt(s.losses_MW, 2)]
+      .concat(stores ? [fmt(st.reduce((a, x) => a + x.Pdis - x.Pch, 0), 2), fmt(st.reduce((a, x) => a + (x.E ?? 0), 0), 2)] : []);
+  });
+  return { title: "Steps", columns: ["step", "time", "cost $/h", "Pg MW", "Pd MW", "loss MW"].concat(stores ? ["storage MW", "stored MWh"] : []), rows, wide: true };
 }
-// The plot element is kept across renders so Plotly.react keeps the zoom
-// (uirevision) when the step or the result changes.
-const stepsPlotEl = h("div", { id: "steps-plot", class: "steps-plot" });
-function stepsPlot(r) {
-  const ax = stepAxis(r), stores = r.steps.some(s => (s.storage || []).some(x => x.solved));
-  const sum = (s, f) => s.reduce((a, x) => a + f(x), 0);
-  const line = (name, y, extra = {}) => ({ type: "scatter", mode: "lines+markers", marker: { size: 4 }, name, x: ax.x, y, ...extra });
-  const traces = [
-    line("Pg MW", r.steps.map(s => sum(s.gen, g => g.Pg))),
-    line("Pd MW", r.steps.map(s => sum(s.areas || [], a => a.Pd))),
-    line("loss MW", r.steps.map(s => s.losses_MW)),
-    ...(stores ? [line("storage MW", r.steps.map(s => sum((s.storage || []).filter(x => x.solved), x => x.Pdis - x.Pch)))] : []),
-    line("cost $/h", r.steps.map(s => s.objective), { yaxis: "y2", line: { dash: "dot" } }),
-    ...(stores ? [line("stored MWh", r.steps.map(s => sum((s.storage || []).filter(x => x.solved), x => x.E ?? 0)), { yaxis: "y3", line: { dash: "dash" } })] : []),
-  ];
-  const cur = ax.x[r.step];
-  const layout = {
-    uirevision: "steps", height: 380, margin: { l: 60, r: stores ? 110 : 60, t: 10, b: 50 },
-    hovermode: "x unified", legend: { orientation: "h", y: -0.2 },
-    xaxis: { title: { text: ax.title }, type: ax.date ? "date" : "linear", domain: [0, stores ? 0.9 : 1] },
-    yaxis: { title: { text: "MW" }, zeroline: true },
-    yaxis2: { title: { text: "$/h" }, overlaying: "y", side: "right", showgrid: false },
-    ...(stores ? { yaxis3: { title: { text: "MWh" }, overlaying: "y", side: "right", anchor: "free", position: 1, showgrid: false } } : {}),
-    shapes: [{ type: "line", xref: "x", yref: "paper", x0: cur, x1: cur, y0: 0, y1: 1, line: { color: "#c47f17", width: 1.5, dash: "dot" } }],
-  };
-  const name = (S.state.case.name || "case").replace(/[^\w.-]+/g, "_");
-  // no "Share chart" (it uploads the data to Chart Studio) and no selection tools
-  const config = { responsive: true, displaylogo: false, scrollZoom: true, showSendToCloud: false,
-    modeBarButtonsToRemove: ["sendDataToCloud", "select2d", "lasso2d"],
-    toImageButtonOptions: { format: "png", filename: `${name}_steps`, scale: 2 } };
-  loadPlotly().then(P => {
-    P.react(stepsPlotEl, traces, layout, config);
-    if (!stepsPlotEl.dataset.bound) {  // a click on a point shows that step
-      stepsPlotEl.dataset.bound = "1";
-      stepsPlotEl.on("plotly_click", ev => { const p = ev.points && ev.points[0]; if (p) setStep(p.pointIndex); });
-    }
-  }).catch(err => { stepsPlotEl.replaceChildren(h("div", { class: "empty" }, `No plot: ${err.message}`)); });
-  return h("div", { class: "steps-plot-wrap" }, stepsPlotEl,
-    h("div", { class: "hint" }, "Drag to zoom, double-click to reset; the toolbar pans, zooms and saves the plot as a PNG. Click a point to show that step. Click a legend entry to hide or show it."));
-}
-// storage of the step shown (result.storage, issue #128): one row per storage table row
-function storageBlock(r) {
+
+function storageTable(r) {
   const t = S.state.case.tables;
   if (!r.storage || !r.storage.some(x => x.solved)) return null;
-  return block("Storage", ["#", "gen", "charge bus", "Pch MW", "Pdis MW", "E MWh", "aging $/h"],
-    r.storage.map((x, i) => {
+  return { title: "Storage", columns: ["#", "gen", "charge bus", "Pch MW", "Pdis MW", "E MWh", "aging $/h"],
+    rows: r.storage.map((x, i) => {
       const s = t.storage[i] || [];
       const g = t.gen[(s[0] ?? 0) - 1];
       return [i + 1, s[0] ?? "–", s[1] === -1 ? (g ? `${g[0]} (gen)` : "gen") : s[1] ?? "–"].concat(x.solved
         ? [fmt(x.Pch, 2), fmt(x.Pdis, 2), fmt(x.E, 2), fmt(x.cost, 2)] : ["–", "–", "–", "–"]);
-    }));
+    }) };
 }
 
-function renderResults() {
-  const box = $("#view-results");
-  const r = S.state.result;
-  const report = sourceReport();
-  if (!r) {
-    box.replaceChildren(...[report, h("div", { class: "empty" }, h("div", { class: "big" }, "No solution yet"),
-      "Run a power flow (Run PF) or optimal power flow (Run OPF). Any edit clears the solution.")].filter(Boolean));
-    return;
-  }
-  const c = S.state.case;
+// The Results page: cards, the Apply action, the step chooser, tables, the solver log, and how the case was read
+function resultsPayload() {
+  const r = S.state.result, notes = sourceNotes();
+  if (!r) return notes.length ? { title: "No solution yet", status: null, status_text: null, cards: [], actions: [], tables: [], notes, log: null } : null;
+  const c = S.state.case, opf = r.kind === "opf";
   const kind = (r.multistep ? "Multistep " : "") + (r.kind === "pf" ? "Power flow" : r.dc ? "DC optimal power flow" : "Optimal power flow")
     + (r.solver ? ` (${r.solver.replace(/^(AC|DC): /, "")})` : "");
+  const multi = hasSteps(r);
+  const out = { title: kind, status: r.success ? "ok" : "fail", status_text: r.stopped ? "Stopped" : r.success ? "Converged" : "Failed",
+    cards: [], actions: [], tables: [], notes, log: (r.log || "") + (r.stepLog ? "\n" + r.stepLog : "") };
+  if (multi) out.steps = { labels: r.steps.map(s => String(s.label)), current: r.step };
+  if (!r.success) return out;
   const totalPg = r.gen.reduce((s, g) => s + g.Pg, 0);
   // a multistep step has its own loads: sum them from its area rows
-  const multi = hasSteps(r);
   const totalPd = multi ? (r.areas || []).reduce((s, a) => s + a.Pd, 0) : c.tables.bus.reduce((s, b) => s + b[2], 0);
-  const cards = h("div", { class: "cards" },
-    card(kind, r.success ? "Converged" : "Failed", r.success ? "ok" : "fail"),
-    r.success ? card("Generation", `${fmt(totalPg, 1)} MW`) : null,
-    r.success ? card("Load", `${fmt(totalPd, 1)} MW`) : null,
-    r.success ? card("Losses", `${fmt(r.losses_MW, 2)} MW` + (r.dcline && r.dcline.length ? ` (DC ${fmt(r.dcline_losses_MW, 2)})` : "")) : null,
-    r.objective !== null && r.success ? card("Cost", `${fmt(r.objective, 2)} $/h`) : null,
-    r.success ? card("Vm range", `${fmt(Math.min(...r.bus.map(b => b.Vm)), 3)} – ${fmt(Math.max(...r.bus.map(b => b.Vm)), 3)}`) : null,
-    multi && r.success && r.horizon_objective !== null ? card("Horizon cost", `${fmt(r.horizon_objective, 2)} $ over ${r.steps.length} step(s)`) : null);
-  const kids = multi ? [stepPicker(r), cards] : [cards];
-  if (r.success) {
-    kids.push(h("div", { style: "margin-bottom:12px" },
-      h("button", { onclick: () => act("/api/apply", multi ? { step: r.step } : {})
-        .then(() => toast("Solution copied into bus Vm/Va, generator Pg/Qg and DC line flows" + (multi ? ` (step ${r.step + 1})` : ""))) },
-        multi ? `Apply step ${r.step + 1} to case` : "Apply solution to case"),
-      h("span", { class: "hint", style: "margin-left:10px" }, "copies Vm, Va, Pg, Qg and DC line Pf, Pt, Qf, Qt into the case (undoable)")));
-    const busRows = r.bus.map(b => [b.bus_i, fmt(b.Vm, 4), fmt(b.Va, 3)].concat(r.kind === "opf" ? [fmt(b.lam_P, 3)] : []));
-    const busCls = r.bus.map((b, i) => {
-      const spec = c.tables.bus[i];
-      return spec && (b.Vm > spec[11] + 1e-6 || b.Vm < spec[12] - 1e-6) ? [null, "hi"] : [];
-    });
-    const branchBlock = block("Branch flows", ["#", "from", "to", "P from MW", "Q from MVAr", "loading"],
-      r.branch.map((b, i) => [i + 1, b.fbus, b.tbus, fmt(b.PF, 2), fmt(b.QF, 2), loadCell(b.loading_pct)]),
-      r.branch.map(b => [null, null, null, null, null, b.loading_pct > 100 ? "hi" : b.loading_pct > 80 ? "mid" : null]));
-    const dclineBlock = r.dcline && r.dcline.length ? block("DC line flows", ["#", "from", "to", "Pf MW", "Pt MW", "loss MW", "Qf MVAr", "Qt MVAr"]
-      .concat(r.kind === "opf" ? ["μPmax $/MWh"] : []),
-      r.dcline.map((d, i) => [i + 1, d.fbus, d.tbus].concat(d.solved
-        ? [fmt(d.Pf, 2), fmt(d.Pt, 2), fmt(d.loss_MW, 2), fmt(d.Qf, 2), fmt(d.Qt, 2)].concat(r.kind === "opf" ? [fmt(d.mu_Pmax, 3)] : [])
-        : ["–", "–", "–", "–", "–"].concat(r.kind === "opf" ? ["–"] : [])))) : null;
-    kids.push(h("div", { class: "res-grid" },
-      block("Bus voltages", ["bus", "Vm pu", "Va deg"].concat(r.kind === "opf" ? ["λP $/MWh"] : []), busRows, busCls),
-      block("Generator dispatch", ["gen", "bus", "Pg MW", "Qg MVAr"], r.gen.map((g, i) => [i + 1, g.bus, fmt(g.Pg, 2), fmt(g.Qg, 2)])),
-      // branch and DC line flows share a row, branch on the left, so they read side by side
-      dclineBlock ? h("div", { class: "res-pair" }, branchBlock, dclineBlock) : branchBlock,
-      multi ? storageBlock(r) : null,
-      r.areas && (r.areas.length > 1 || c.tables.areas.length) ? block("Areas", ["area", "name", "buses", "Pg MW", "Pd MW", "shunt MW", "loss MW", "export MW", "ref bus"]
-        .concat(r.kind === "opf" ? ["price $/MWh"] : []),
-        r.areas.map(a => [a.area, a.name || "–", a.buses, fmt(a.Pg, 2), fmt(a.Pd, 2), fmt(a.shunt_MW, 2), fmt(a.losses_MW, 2), fmt(a.export_MW, 2), a.price_ref_bus ?? "–"]
-          .concat(r.kind === "opf" ? [fmt(a.lam_P, 3)] : [])), [], "wide") : null,
-      multi ? stepsBlock(r) : null));
-  }
-  kids.push(h("details", { open: !r.success }, h("summary", {}, "Solver report"),
-    h("pre", { class: "log" }, (r.log || "(no output)") + (r.stepLog ? "\n" + r.stepLog : ""))));
-  if (report) kids.push(report);
-  box.replaceChildren(...kids);
-}
-function card(k, v, cls) { return h("div", { class: "card" }, h("div", { class: "k" }, k), h("div", { class: "v " + (cls || "") }, v)); }
-function loadCell(L) {
-  if (L === null) return "unrated";
-  const span = h("span", { "data-sort": L }, h("span", { class: "loadbar", style: `width:${Math.min(L, 120) * 0.5}px;background:${L > 100 ? "#b42318" : L > 80 ? "#c27c0e" : "#5f8f80"}` }), `${fmt(L, 0)}%`);
-  return span;
-}
-// Results tables sort by column: a header click sorts ascending, a second
-// descending, a third restores the solver order. The sort is kept per table
-// title in S.resSort, so it survives re-rendering after a new solve.
-function cellKey(v) {
-  if (typeof v === "number") return v;
-  if (v instanceof Element && v.dataset.sort !== undefined) return Number(v.dataset.sort);  // exact value behind a rounded display
-  const t = (v instanceof Node ? v.textContent : String(v ?? "")).trim();
-  const x = parseFloat(t);
-  return Number.isFinite(x) ? x : (t === "" || t === "–" || t === "unrated" ? null : t);
-}
-function compareKeys(a, b) {  // blanks last in both directions (handled by caller)
-  if (typeof a === "number" && typeof b === "number") return a - b;
-  if (typeof a === "number") return -1;
-  if (typeof b === "number") return 1;
-  return String(a).localeCompare(String(b), undefined, { numeric: true });
-}
-function block(title, head, rows, cls = [], extra = "") {
-  const trs = rows.map((r, i) => ({ i, keys: r.map(cellKey),
-    el: h("tr", {}, r.map((v, j) => h("td", { class: (cls[i] || [])[j] || null }, v))) }));
-  const tbody = h("tbody", {});
-  const ths = head.map((x, j) => h("th", { class: "sortable", title: "Sort by this column (click again to reverse, a third time to restore)",
-    onclick: () => {
-      const cur = S.resSort[title];
-      S.resSort[title] = !cur || cur.col !== j ? { col: j, dir: 1 } : cur.dir === 1 ? { col: j, dir: -1 } : null;
-      apply();
-    } }, x));
-  function apply() {
-    const st = S.resSort[title];
-    const order = st && st.col < head.length ? [...trs].sort((a, b) => {
-      const p = a.keys[st.col], q = b.keys[st.col];
-      if (p === null || q === null) return (p === null) - (q === null) || a.i - b.i;
-      return st.dir * compareKeys(p, q) || a.i - b.i;
-    }) : trs;
-    tbody.replaceChildren(...order.map(t => t.el));
-    ths.forEach((th, j) => {
-      th.classList.toggle("asc", !!st && st.col === j && st.dir === 1);
-      th.classList.toggle("desc", !!st && st.col === j && st.dir === -1);
-      th.setAttribute("aria-sort", st && st.col === j ? (st.dir === 1 ? "ascending" : "descending") : "none");
-    });
-  }
-  apply();
-  return h("div", { class: "res-block" + (extra ? ` ${extra}` : "") }, h("h3", {}, title), h("div", { class: "scroll" },
-    h("table", {}, h("thead", {}, h("tr", {}, ths)), tbody)));
+  out.cards.push({ label: "Generation", value: `${fmt(totalPg, 1)} MW` }, { label: "Load", value: `${fmt(totalPd, 1)} MW` },
+    { label: "Losses", value: `${fmt(r.losses_MW, 2)} MW` + (r.dcline && r.dcline.length ? ` (DC ${fmt(r.dcline_losses_MW, 2)})` : "") });
+  if (r.objective !== null) out.cards.push({ label: "Cost", value: `${fmt(r.objective, 2)} $/h` });
+  out.cards.push({ label: "Vm range", value: `${fmt(Math.min(...r.bus.map(b => b.Vm)), 3)} – ${fmt(Math.max(...r.bus.map(b => b.Vm)), 3)}` });
+  if (multi && r.horizon_objective !== null) out.cards.push({ label: "Horizon cost", value: `${fmt(r.horizon_objective, 2)} $ over ${r.steps.length} step(s)` });
+  out.actions.push({ id: "apply", title: multi ? `Apply step ${r.step + 1} to case` : "Apply solution to case",
+    tooltip: "Copies Vm, Va, Pg, Qg and DC line Pf, Pt, Qf, Qt into the case (undoable)" });
+  out.tables.push(
+    { title: "Bus voltages", columns: ["bus", "Vm pu", "Va deg"].concat(opf ? ["λP $/MWh"] : []),
+      rows: r.bus.map(b => [b.bus_i, fmt(b.Vm, 4), fmt(b.Va, 3)].concat(opf ? [fmt(b.lam_P, 3)] : [])) },
+    { title: "Generator dispatch", columns: ["gen", "bus", "Pg MW", "Qg MVAr"], rows: r.gen.map((g, i) => [i + 1, g.bus, fmt(g.Pg, 2), fmt(g.Qg, 2)]) },
+    { title: "Branch flows", columns: ["#", "from", "to", "P from MW", "Q from MVAr", "loading"],
+      rows: r.branch.map((b, i) => [i + 1, b.fbus, b.tbus, fmt(b.PF, 2), fmt(b.QF, 2), loadText(b.loading_pct)]) });
+  if (r.dcline && r.dcline.length) out.tables.push({ title: "DC line flows", columns: ["#", "from", "to", "Pf MW", "Pt MW", "loss MW", "Qf MVAr", "Qt MVAr"].concat(opf ? ["μPmax $/MWh"] : []),
+    rows: r.dcline.map((d, i) => [i + 1, d.fbus, d.tbus].concat(d.solved
+      ? [fmt(d.Pf, 2), fmt(d.Pt, 2), fmt(d.loss_MW, 2), fmt(d.Qf, 2), fmt(d.Qt, 2)].concat(opf ? [fmt(d.mu_Pmax, 3)] : [])
+      : ["–", "–", "–", "–", "–"].concat(opf ? ["–"] : []))) });
+  if (multi) { const st = storageTable(r); if (st) out.tables.push(st); }
+  if (r.areas && (r.areas.length > 1 || c.tables.areas.length)) out.tables.push({ title: "Areas", wide: true,
+    columns: ["area", "name", "buses", "Pg MW", "Pd MW", "shunt MW", "loss MW", "export MW", "ref bus"].concat(opf ? ["price $/MWh"] : []),
+    rows: r.areas.map(a => [a.area, a.name || "–", a.buses, fmt(a.Pg, 2), fmt(a.Pd, 2), fmt(a.shunt_MW, 2), fmt(a.losses_MW, 2), fmt(a.export_MW, 2), a.price_ref_bus ?? "–"]
+      .concat(opf ? [fmt(a.lam_P, 3)] : [])) });
+  if (multi) out.tables.push(stepsTable(r));
+  return out;
 }
 
-// ---------------------------------------------------------------- issues
+async function applySolution() {
+  const r = S.state.result, multi = hasSteps(r);
+  await act("/api/apply", multi ? { step: r.step } : {});
+  toast("Solution copied into bus Vm/Va, generator Pg/Qg and DC line flows" + (multi ? ` (step ${r.step + 1})` : ""));
+}
 
 // Errors and warnings of the last solve (result.messages, issue #89), errors
 // first; cleared with the result by any edit
@@ -3690,53 +3580,22 @@ function solverMessages() {
   return r && r.messages ? [...r.messages].sort((a, b) => (a.level === b.level ? 0 : a.level === "error" ? -1 : 1)) : [];
 }
 
-function renderIssues() {
-  const box = $("#view-issues");
-  const st = S.state;
-  const kids = [];
-  if (st.case.notes && st.case.notes.length) kids.push(h("div", { class: "notes" }, st.case.notes.map(n => h("div", {}, "Note: " + n))));
-  const msgs = solverMessages();
-  if (msgs.length) {
-    const r = st.result;
-    kids.push(h("h3", { class: "issue-group" }, `Last solve: ${r.dc ? "DC " : ""}${r.kind.toUpperCase()} (${r.solver.replace(/^(AC|DC): /, "")})`));
-    for (const m of msgs) {
-      // a message with a detail (decision #53) opens it in place; others show the log
-      const open = !!m.detail && S.issueOpen === m.message;
-      kids.push(h("div", { class: "issue" + (m.detail ? " has-detail" : "") + (open ? " open" : ""),
-          title: m.detail ? "Show what this means and the constraints involved" : "Show the solver log on the Results tab",
-          onclick: () => { if (!m.detail) return show("results"); S.issueOpen = open ? null : m.message; renderIssues(); } },
-        h("span", { class: `lvl ${m.level}` }, m.level), h("span", { class: "where" }, "solver"), h("span", {}, m.message)));
-      if (open) kids.push(issueDetail(m.detail));
-    }
-    kids.push(h("h3", { class: "issue-group" }, "Case"));
+// The Issues page: the last solve's messages (with their detail, decision #53)
+// and the case issues; `goto` opens the table row
+function issuesPayload() {
+  const st = S.state, out = [];
+  const r = st.result;
+  for (const m of solverMessages()) {
+    const d = m.detail;
+    out.push({ level: m.level, where: r ? `solver ${r.dc ? "DC " : ""}${r.kind.toUpperCase()}` : "solver", message: m.message,
+      detail: d ? { explain: d.explain, more: d.more || 0, constraints: d.constraints.map(c => ({ element: c.element || "", constraint: c.constraint,
+        value: c.value || "", goto: c.table && c.row !== null ? { table: c.table, row: c.row } : null })) } : null });
   }
-  if (!st.issues.length) kids.push(h("div", { class: "empty" }, h("div", { class: "big" }, "No issues found"), "The case passes all checks."));
-  const sorted = [...st.issues].sort((a, b) => (a.level === b.level ? 0 : a.level === "error" ? -1 : 1));
-  for (const is of sorted) {
+  for (const is of st.issues) {
     const where = is.table + (is.row !== null ? ` ${rowLabel(is.table, is.row)}` : "") + (is.column ? ` · ${is.column}` : "");
-    kids.push(h("div", { class: "issue", onclick: () => is.row !== null ? goto(is.table, is.row, is.column) : show(is.table) },
-      h("span", { class: `lvl ${is.level}` }, is.level), h("span", { class: "where" }, where), h("span", {}, is.message)));
+    out.push({ level: is.level, where, message: is.message, goto: { table: is.table, row: is.row, column: is.column || null } });
   }
-  box.replaceChildren(...kids);
-}
-
-// Detail of a solver warning (decision #53): what it means physically and
-// the constraints involved; elements link to their table rows
-function issueDetail(d) {
-  const kids = [h("p", { class: "explain" }, d.explain)];
-  if (d.constraints.length) {
-    const rows = d.constraints.map(c => h("tr", {},
-      h("td", {}, c.table && c.row !== null
-        ? h("a", { href: "#", title: `Show ${c.element} in the ${c.table} table`, onclick: e => { e.preventDefault(); goto(c.table, c.row); } }, c.element)
-        : c.element || ""),
-      h("td", {}, c.constraint), h("td", { class: "num" }, c.value || "")));
-    kids.push(h("table", { class: "constraints" },
-      h("thead", {}, h("tr", {}, h("th", {}, "Element"), h("th", {}, "Constraint"), h("th", {}, "Value"))),
-      h("tbody", {}, rows)));
-    if (d.more) kids.push(h("div", { class: "more" }, `${d.more} more not listed`));
-  }
-  kids.push(h("a", { href: "#", class: "log-link", onclick: e => { e.preventDefault(); show("results"); } }, "Solver log on the Results tab"));
-  return h("div", { class: "issue-detail" }, kids);
+  return out;
 }
 
 // ---------------------------------------------------------------- claude
@@ -3835,7 +3694,7 @@ function renderClaude() {
     onclick: e => { if (!e.target.closest(".x")) { claudeTab = s.id; renderClaude(); claudePanels.get(s.id)?.input.focus(); } },
   }, h("span", { class: "status-dot" + (s.status !== "idle" ? " ok" : "") }), h("span", { class: "t" }, s.title),
     h("span", { class: "x", title: "Close this session", onclick: () => {
-      if (confirm(`Close "${s.title}"? Its conversation is discarded; its edits stay.`)) claudeAct("/api/claude/delete", { id: s.id }).catch(() => {});
+      ask(`Close "${s.title}"? Its conversation is discarded; its edits stay.`, "Close").then(yes => { if (yes) claudeAct("/api/claude/delete", { id: s.id }).catch(() => {}); });
     } }, "×"))));
   for (const [id, p] of claudePanels) if (!ids.has(id)) { p.el.remove(); claudePanels.delete(id); }
   for (const s of c.sessions) {
@@ -3880,33 +3739,6 @@ async function newClaudeSession() {
 
 // ---------------------------------------------------------------- actions
 
-async function openFile(file) {
-  const text = await file.text();
-  await act("/api/open", { filename: file.name, text });
-  afterOpen();
-  if (S.state.source && S.state.source.notes.length) show("results");  // conversion report
-  else toast(`Opened ${file.name} — use Save as to keep changes`);
-}
-
-async function openUrl(url) {
-  await act("/api/open", { url });
-  afterOpen();
-  $("#open-url").value = "";
-  if (S.state.source && S.state.source.notes.length) show("results");  // conversion report
-  else toast(`Opened ${url.split("/").pop()} — use Save as to keep changes`);
-}
-
-function afterOpen() {
-  S.pos = {}; S.pick = null; needFit = true;
-  defaultView();
-  for (const t of S.meta.tables) S.selected[t].clear();
-  renderView();
-}
-
-function confirmDiscard() {
-  return !S.state.dirty || confirm("Discard unsaved changes?");
-}
-
 // Solver progress while /api/solve is pending (issue #130): polls
 // /api/solve/progress (background, so it does not count as work) and puts
 // its text (phase, or IPOPT iteration and infeasibility) and a Stop button
@@ -3948,11 +3780,7 @@ function followSolve() {
 // discarded by the server if the case was edited meanwhile. `resume` follows a
 // solve already running (page reloaded during it).
 async function runSolve(kind, req, { resume = false } = {}) {
-  const trigger = $(kind === "pf" ? "#pf-btn" : "#opf-btn");
-  const caret = trigger.querySelector(".caret");
-  S.solving = true;
-  trigger.classList.add("solving"); // ● replaces ▾ until the solver returns
-  caret.textContent = "●";
+  S.solving = kind;  // the solver's button shows ● in place of ▾ until it returns (solversExport)
   renderChrome();
   const id = busyStart("/api/solve");
   busy.items.get(id).background = true;
@@ -3971,12 +3799,10 @@ async function runSolve(kind, req, { resume = false } = {}) {
       : r.success ? `${what} converged` + (nwarn ? ` with ${nwarn} warning(s) — see Issues` : "")
       : `${what} did not converge — see Issues and Results`, !r.success);
     // open Results only if the user stayed where the solve started
-    if (S.view === view0) { if (S.view !== "network") show("results"); else renderNetwork(); }
+    if (S.view === view0) { if (S.view !== "network") showShell("results"); else renderNetwork(); }
   } finally {
     busyEnd(id);
     S.solving = false;
-    trigger.classList.remove("solving");
-    caret.textContent = "▾";
     renderChrome();
   }
 }
@@ -3985,20 +3811,7 @@ async function onAction(btn) {
   const a = btn.dataset.action;
   closeMenus();
   try {
-    if (a === "new-empty") { if (confirmDiscard()) { await act("/api/new", {}); afterOpen(); show("bus"); } }
-    else if (a === "builtin") { if (confirmDiscard()) { await act("/api/new", { builtin: btn.dataset.name }); afterOpen(); } }
-    else if (a === "open") { if (confirmDiscard()) $("#file-input").click(); }
-    else if (a === "save") await saveTo(null);
-    else if (a === "save-as") {
-      const def = (S.state.path || `${S.state.case.name}.glm`).replace(/\.raw$/i, ".glm");
-      const path = prompt("Save to this path on the server machine (.py, .json or .glm):", def);
-      if (path) await saveTo(path);
-    }
-    else if (a === "download") downloadUrl(`/api/export?format=${btn.dataset.format}`);
-    else if (a === "undo") await act("/api/undo");
-    else if (a === "redo") await act("/api/redo");
-    else if (a === "solve") await runSolve(btn.dataset.kind, solveRequest(btn.dataset.kind, btn.dataset.algorithm, !!btn.dataset.multistep));
-    else if (a === "add-row") await addRow();
+    if (a === "add-row") await addRow();
     else if (a === "dup-row") await duplicateRows();
     else if (a === "del-rows") await deleteRows();
     else if (a === "import-rows") openImportDialog("table");
@@ -4014,18 +3827,17 @@ async function onAction(btn) {
     else if (a === "geodata-load") $("#geodata-input").click();
     else if (a === "geodata-export") downloadUrl("/api/export?format=csv");
     else if (a === "geodata-clear") {
-      if (confirm("Remove the geodata (bus locations) from this case? Undo restores it.")) { await act("/api/geodata", { clear: true }); needFit = true; renderNetwork(); }
+      if (await ask("Remove the geodata (bus locations) from this case? Undo restores it.", "Remove")) { await act("/api/geodata", { clear: true }); needFit = true; renderNetwork(); }
     }
     else if (a === "series-import") openImportDialog("series");
     else if (a === "series-panel") openImportDialog("panel");
     else if (a === "series-export") await exportSeries(btn.dataset.format);
     else if (a === "series-clear") {
       const one = currentSeries();
-      if (confirm(one ? `Remove series ${one.name} from this case? Undo restores it.` : "Remove every time series from this case? Undo restores them."))
+      if (await ask(one ? `Remove series ${one.name} from this case? Undo restores it.` : "Remove every time series from this case? Undo restores them.", "Remove"))
         await act("/api/series", one ? { clear: true, name: one.name } : { clear: true });
     }
     else if (a === "claude-new") await newClaudeSession();
-    else if (a === "exit") await exitServer();
   } catch (_) { /* toast already shown */ }
 }
 
@@ -4038,81 +3850,26 @@ function downloadUrl(url) {
   a.remove();
 }
 
-async function saveTo(path) {
-  const body = path ? { path } : {};
-  let messages = [];
-  try {
-    const state = await api("/api/save", body);
-    messages = state.messages || [];
-    setState(state);
-  } catch (err) {
-    if (!err.confirm) return toast(err.message, true);
-    if (!confirm(`${err.message}.\n\nSave anyway? Use Save as to keep the original.`)) return;
-    // the server says what to send again (keep the other content, or drop it)
-    let state = null;
-    try { state = await api("/api/save", { ...body, ...(err.retry || { force: true }) }); }
-    catch (again) { return toast(again.message, true); }
-    messages = state.messages || [];
-    setState(state);
-  }
-  // references to deleted buses, generators, ... that the save could not keep
+// Save the case to its file (POST /api/save): the Arras Energy page's Save and
+// Ctrl+S. Returns the notes on what could not be kept; a save the server wants
+// confirmed (e.g. over a GLM file with macros) throws an error with `confirm`
+// and the fields to send again (`retry`), which the Arras Energy page asks about.
+async function saveCase(retry = null) {
+  const state = await api("/api/save", retry || {});
+  setState(state);
+  const messages = state.messages || [];
   toast(messages.length ? `Saved ${S.state.path}: ${messages.join("; ")}` : `Saved ${S.state.path}`, messages.length > 0);
+  return messages;
 }
 
-// Folder chooser (#folder-menu): the top bar shows the open file's folder;
-// clicking it browses folders on the server machine (POST /api/folders) and
-// "Use this folder" moves the file path there (POST /api/folder) without
-// writing anything: Save and Save as do the writing.
-function splitPath(path) {
-  const i = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  return { dir: path.slice(0, i + 1), base: path.slice(i + 1) };
-}
-
-async function toggleFolderMenu() {
-  const menu = $("#folder-menu");
-  const open = menu.classList.contains("open");
-  closeMenus();
-  if (open) return;
-  menu.replaceChildren(h("div", { class: "note" }, "Reading folder…"));
-  menu.classList.add("open");
-  await showFolder(null);
-}
-
-async function showFolder(path) {
-  const menu = $("#folder-menu");
-  let ls;
-  try { ls = await api("/api/folders", path ? { path } : {}); }
-  catch (err) { closeMenus(); return toast(err.message, true); }
-  const sep = ls.path.includes("\\") && !ls.path.includes("/") ? "\\" : "/";
-  const join = (dir, n) => dir.endsWith(sep) ? dir + n : dir + sep + n;
-  const go = p => e => { e.stopPropagation(); showFolder(p); };
-  const choose = async e => {
-    e.stopPropagation();
-    closeMenus();
-    await act("/api/folder", { path: ls.path }).catch(() => {}); // act shows the error
-  };
-  menu.replaceChildren(
-    h("div", { class: "sep" }, "Folder"),
-    h("div", { class: "cwd", title: ls.path }, ls.path),
-    h("div", { class: "list" },
-      ls.parent ? h("button", { onclick: go(ls.parent), title: ls.parent }, "↑ ..") : null,
-      ls.folders.map(f => h("button", { onclick: go(join(ls.path, f)) }, f + sep)),
-      ls.files.map(f => h("div", { class: "file" }, f)),
-      ls.folders.length || ls.files.length ? null : h("div", { class: "note" }, "No folders or case files")),
-    h("div", { class: "foot" },
-      h("span", { class: "note" }, "Save and Save as write here"),
-      h("button", { onclick: choose, title: ls.path }, "Use this folder")));
-}
-
-async function exitServer() {
-  if (conn.down) return closeWindow(`${APP_NAME} server stopped`);  // nothing to stop (#51)
-  const msg = S.state.dirty
-    ? `The case has unsaved changes that will be lost.\n\nStop the ${APP_NAME} server anyway?`
-    : `Stop the ${APP_NAME} server? The editor will stop working until you run arras --edit again.`;
-  if (!confirm(msg)) return;
-  try { await api("/api/exit", {}); }
-  catch (err) { if (!err.network) return toast(err.message, true); }  // no response: already stopped (#51)
-  closeWindow(`${APP_NAME} server stopped`);
+// Ctrl+S in this page: save, asking here when the server wants it confirmed
+async function saveTo() {
+  try { await saveCase(); }
+  catch (err) {
+    if (!err.confirm) return toast(err.message, true);
+    if (!(await ask(`${err.message}.\n\nSave anyway?`, "Save"))) return;
+    try { await saveCase(err.retry || { force: true }); } catch (again) { toast(again.message, true); }
+  }
 }
 
 // Leave the page: stop watching the server, close the tab, and show `title`
@@ -4126,19 +3883,17 @@ function closeWindow(title) {
   if (d && d.open) d.close();
   document.body.replaceChildren(h("div", { class: "stopped" },
     h("h1", {}, title),
-    h("p", {}, "You can close this tab. Run arras --edit to start the editor again.")));
+    h("p", {}, "Choose module pypower again in the Arras Energy page to start the editor again.")));
   document.title = `${APP_NAME} (stopped)`;
-  window.close(); // browsers allow this only for some tabs (e.g. no back history); otherwise the page above stays
 }
 
 // Server watch (decision #58, issue #51): the page polls GET /api/ping every
 // PING_INTERVAL ms (outside api(), so #busy does not count it) and api() reports
 // requests that get no response at all. Either opens the #server-down dialog,
 // which checks again every DOWN_POLL ms by itself and closes when the server
-// answers. It offers to restart (the `python -m pypower.editor serve --no-browser` command to run,
-// so no second tab opens: this one reconnects) or to exit (close the tab). A
-// server answering with another `instance` than /api/meta gave was restarted:
-// the page reloads from it, since the case it shows is no longer the server's.
+// answers; the Arras Energy page restarts the editor when its module is chosen
+// again. A server answering with another `instance` than /api/meta gave was
+// restarted: the page reloads from it, since the case it shows is no longer the server's.
 const PING_INTERVAL = 5000, PING_TIMEOUT = 10000, DOWN_POLL = 2000;
 const conn = { down: false, timer: null, checking: false, poll: null, since: 0, forbidden: false };
 
@@ -4200,23 +3955,10 @@ function serverBack(p) {
   toast(`Connected to the ${APP_NAME} server again`);
 }
 
-// The command that starts the server again for this page: same file, port and
-// host, the same session token, and --no-browser because this page reconnects by itself
-function serverCommand() {
-  const q = a => /^[\w@%+=:,./\\-]+$/.test(a) ? a : `"${a.replace(/"/g, '\\"')}"`;
-  const args = ["python", "-m", "pypower.editor", "serve"];  // or: arras --edit FILE
-  if (S.state && S.state.path) args.push(q(S.state.path));
-  if (location.port && location.port !== "8050") args.push("--port", location.port);
-  if (!["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) args.push("--host", location.hostname);
-  if (S.meta && S.meta.token) args.push("--token", S.meta.token);  // the same token, so this page's cookie still works (#117)
-  args.push("--no-browser");
-  return args.join(" ");
-}
-
 const waitingText = () => conn.forbidden
   ? `A ${APP_NAME} server answers at ${location.host} but refuses this page's session token: it was started with another token. Open the URL it printed, or stop it and run the restart command.`
   : `Waiting for the server to answer… (${Math.round((Date.now() - conn.since) / 1000)} s)`;
-const exitButton = () => h("button", { onclick: () => closeWindow(`${APP_NAME} server not responding`) }, "Exit browser window");
+const exitButton = () => h("button", { onclick: () => closeWindow(`${APP_NAME} server not responding`) }, "Close");
 
 function showServerDialog() {
   const d = $("#server-down");
@@ -4225,30 +3967,11 @@ function showServerDialog() {
     h("h2", { id: "server-down-title" }, `${APP_NAME} server not responding`),
     h("p", {}, `This page cannot reach the ${APP_NAME} server at ${location.host}. The server may have stopped (Ctrl-C, Exit, a closed terminal, or an error), or it may be too busy to answer. The editor continues when it answers again.`),
     dirty ? h("p", { class: "warn" }, "The case has unsaved changes. The server holds them: if it stopped, they are lost.") : null,
+    h("p", {}, "To start it again, choose module pypower again in the Arras Energy page's module dropdown."),
     h("p", { class: "status" }, waitingText()),
-    h("div", { class: "actions" },
-      h("button", { onclick: showRestart, title: "Show how to start the server again" }, "Restart server"),
-      exitButton())].filter(Boolean));
+    h("div", { class: "actions" }, exitButton())].filter(Boolean));
   if (!d.open) d.showModal();
   d.querySelector("button").focus();
-}
-
-function showRestart() {
-  const d = $("#server-down");
-  const cmd = serverCommand();
-  const copy = h("button", { onclick: () => {
-    navigator.clipboard.writeText(cmd).then(() => { copy.textContent = "Copied"; }, () => toast("Copy the command by hand", true));
-  } }, "Copy");
-  d.replaceChildren(
-    h("h2", { id: "server-down-title" }, `Restart the ${APP_NAME} server`),
-    h("p", {}, "A web page cannot start programs on your computer, so run this command in a terminal on the server machine:"),
-    h("div", { class: "command" }, h("code", {}, cmd), navigator.clipboard ? copy : null),
-    h("p", {}, "No new browser window opens: this page reconnects as soon as the server answers, and reloads the case the new server opens."),
-    h("p", { class: "status" }, waitingText()),
-    h("div", { class: "actions" },
-      h("button", { onclick: showServerDialog }, "Back"),
-      exitButton()));
-  if (!d.open) d.showModal();
 }
 
 // /api/solve request; CVXOPF-* solvers get the solve options from the Settings tab
@@ -4264,84 +3987,53 @@ function solveRequest(kind, algorithm, multistep = false) {
   return req;
 }
 
-// Run PF ▾ and Run OPF ▾ list the solvers from /api/meta (OPF: only those
-// installed, AC then DC); choosing one runs it.
-function buildSolverMenus() {
-  const item = (kind, x) => h("button", { "data-action": "solve", "data-kind": kind, "data-algorithm": x.algorithm, role: "menuitem" }, x.label);
-  $("#pf-menu").replaceChildren(...S.meta.solvers.pf.map(x => item("pf", x)));
+// Run PF ▾ and Run OPF ▾ (the solvers exported to the Arras Energy page's top
+// bar) list the solvers from /api/meta (OPF: only those installed, AC then DC,
+// then the multistep cvxopf solvers); one solve runs at a time.
+function solversExport() {
+  const c = S.state.case, comb = c.series_combined, solving = !!S.solving, noCost = !c.tables.gencost.length;
+  const pf = S.meta.solvers.pf.map(x => ({ id: x.algorithm, title: x.label }));
   const opf = S.meta.solvers.opf;
-  // Multistep (issue #124): the cvxopf solvers over the case time series
-  const multi = opf.filter(x => x.algorithm.startsWith("CVXOPF-")).map(x => {
-    const b = item("opf", { ...x, label: x.label.replace(/^(AC|DC): CVXOPF ?/, "").replace(/^\((IPOPT)\)$/, "full AC ($1)") || x.label });
-    b.dataset.multistep = "1";
-    b.textContent = `${x.dc ? "DC" : "AC"}: ${b.textContent}`;
-    return b;
-  });
-  $("#opf-menu").replaceChildren(...[["AC OPF", false], ["DC OPF", true]].flatMap(([title, dc]) => {
-    const rows = opf.filter(x => x.dc === dc);
-    return rows.length ? [h("div", { class: "sep" }, title), ...rows.map(x => item("opf", { ...x, label: x.label.replace(/^(AC|DC): /, "") }))] : [];
-  }), ...(multi.length ? [h("div", { class: "sep" }, "Multistep OPF"), ...multi] : []));
-}
-
-// About dialog: package metadata from /api/meta `about` (pypower.editor.server.about),
-// opened by clicking the editor title in the top bar.
-function linkify(text) {
-  // plain text with http(s) URLs and Markdown [label](url) links as anchors
-  const out = [], re = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s)<>]+)/g;
-  let at = 0, m;
-  while ((m = re.exec(text))) {
-    out.push(text.slice(at, m.index));
-    const url = m[2] || m[3];
-    out.push(h("a", { href: url, target: "_blank", rel: "noopener" }, m[1] || url));
-    at = re.lastIndex;
+  const items = [["AC OPF", false], ["DC OPF", true]].flatMap(([group, dc]) =>
+    opf.filter(x => x.dc === dc).map(x => ({ id: x.algorithm, title: x.label.replace(/^(AC|DC): /, ""), group })));
+  const w = comb && !comb.error ? seriesWindow() : null;
+  const multiTip = !comb ? "Import a time series on the Multistep tab first"
+    : comb.error ? `The series cannot be combined: ${comb.error}`
+    : w && (w.first > 0 || w.last < comb.steps - 1)
+      ? `Solve steps ${w.first + 1} to ${w.last + 1} (${comb.index[w.first]} to ${comb.index[w.last]}) of the ${comb.steps} steps of the ${c.series.length > 1 ? `${c.series.length} combined series` : "time series"} as one OPF (window set on the Multistep tab)`
+      : `Solve the ${comb.steps} steps of the ${c.series.length > 1 ? `${c.series.length} combined series` : "time series"} as one OPF`;
+  for (const x of opf.filter(x => x.algorithm.startsWith("CVXOPF-"))) {  // Multistep (issue #124)
+    const label = x.label.replace(/^(AC|DC): CVXOPF ?/, "").replace(/^\((IPOPT)\)$/, "full AC ($1)") || x.label;
+    items.push({ id: `multistep:${x.algorithm}`, title: `${x.dc ? "DC" : "AC"}: ${label}`, group: "Multistep OPF",
+      disabled: !comb || !!comb.error, tooltip: multiTip });
   }
-  out.push(text.slice(at));
-  return out;
-}
-function showAbout() {
-  const a = S.meta.about || {}, d = $("#about");
-  const link = url => url ? h("a", { href: url, target: "_blank", rel: "noopener" }, url) : "—";
-  const row = (label, value) => [h("dt", {}, label), h("dd", {}, value)];
-  const paras = (a.funding || "").split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
-  const close = h("button", { onclick: () => d.close() }, "Close");
-  d.replaceChildren(
-    h("h2", { id: "about-title" }, APP_NAME, h("span", { class: "ver" }, a.version || S.meta.version || "")),
-    APP_NAME !== (a.name || "ppedit") ? h("p", { class: "summary" }, `Based on ${a.name || "ppedit"}.`) : null,
-    a.summary ? h("p", { class: "summary" }, a.summary) : null,
-    h("dl", {},
-      row("Copyright", (a.copyright && a.copyright.length) ? a.copyright.join("\n") : "—"),
-      row("License", a.license_url ? h("a", { href: a.license_url, target: "_blank", rel: "noopener" }, a.license || a.license_url) : (a.license || "—")),
-      row("Source code", link(a.repository)),
-      row("Documentation", link(a.documentation)),
-      row("Issues", link(a.issues))),
-    h("div", { class: "funding" }, h("h3", {}, "Funding acknowledgment"),
-      paras.length ? paras.map(p => h("p", {}, linkify(p.replace(/\s*\n\s*/g, " "))))
-                   : h("p", { class: "none" }, "None given in the README.")),
-    h("div", { class: "close-row" }, close));
-  d.showModal();
-  close.focus();
+  return [
+    { id: "pf", title: "Run PF", busy: S.solving === "pf", disabled: solving,
+      tooltip: solving ? SOLVING : "Run a power flow: choose the algorithm", items: pf },
+    { id: "opf", title: "Run OPF", busy: S.solving === "opf", disabled: noCost || solving,
+      tooltip: solving ? SOLVING : noCost ? OPF_NO_COST : "Run an optimal power flow: choose the solver", items },
+  ];
 }
 
 function closeMenus() { $$(".dropdown.open").forEach(d => d.classList.remove("open")); }
 
 async function init() {
-  S.meta = await api("/api/meta");
-  $("#about").addEventListener("click", e => {  // a click on the backdrop closes it
-    const r = e.currentTarget.getBoundingClientRect();
-    if (e.target === e.currentTarget && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) e.currentTarget.close();
+  if (!EMBED || window.parent === window) {  // opened on its own (arras UIDESIGN.md: module editors open only in the Arras Energy page)
+    document.body.replaceChildren(h("div", { class: "stopped" }, h("h1", {}, `${APP_NAME} opens in the Arras Energy page`),
+      h("p", {}, "Run arras --edit, open a project, and choose module pypower in the top bar.")));
+    S.exited = true;
+    return;
+  }
+  window.addEventListener("message", ev => {  // commands from the Arras Energy page only
+    const m = ev.data;
+    if (ev.source !== window.parent || ev.origin !== EMBED || !m || m.arras !== PROTOCOL) return;
+    onMessage(m).catch(err => toast(err.message, true));
   });
+  S.meta = await api("/api/meta");
   loadLabels();
   buildLabelMenu();
   renderExportMenu();
-  $("#builtin-list").replaceChildren(...S.meta.builtin.map(n => h("button", { "data-action": "builtin", "data-name": n }, n)));
-  buildSolverMenus();
-  $("#opf-wrap").addEventListener("click", () => {
-    const b = $("#opf-btn");
-    if (b.disabled && !b.classList.contains("solving")) toast(OPF_NO_COST, true);
-  });
   document.addEventListener("click", e => {
-    if (e.target.closest("#case-path")) return toggleFolderMenu();
-    if (e.target.closest("#brand")) { closeMenus(); return showAbout(); }
     const m = e.target.closest("[data-menu]");
     if (m) {
       const d = $("#" + m.dataset.menu); const open = d.classList.contains("open"); closeMenus();
@@ -4384,14 +4076,6 @@ async function init() {
     const f = e.target.files[0]; e.target.value = "";
     if (f) loadGeodata(f).catch(() => { /* toast already shown */ });
   });
-  $("#open-url-form").addEventListener("submit", e => {
-    e.preventDefault();
-    const url = $("#open-url").value.trim();
-    if (!url || !confirmDiscard()) return;
-    closeMenus();
-    openUrl(url).catch(() => { /* toast already shown */ });
-  });
-  $("#file-input").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) openFile(f); });
   $("#grid").addEventListener("change", e => { if (e.target.dataset.col) commitCell(e.target); });
   $("#grid").addEventListener("keydown", e => {
     const el = e.target;
@@ -4412,10 +4096,10 @@ async function init() {
     el.addEventListener("change", () => act("/api/global", { key, value: el.value }).catch(() => renderChrome()));
     el.addEventListener("keydown", e => { if (e.key === "Enter") el.blur(); });
   };
-  globalField("#baseMVA", "baseMVA"); globalField("#version", "version"); globalField("#case-name", "name");
+  globalField("#baseMVA", "baseMVA"); globalField("#version", "version");
   document.addEventListener("keydown", e => {
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); onAction(S.state.path ? $("[data-action=save]") : $("[data-action=save-as]")); }
+    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveTo(); }
     const inField = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
     if (mod && e.key.toLowerCase() === "z" && !inField) { e.preventDefault(); act(e.shiftKey ? "/api/redo" : "/api/undo").catch(() => {}); }
   });
@@ -4439,7 +4123,6 @@ async function init() {
   defaultView();
   setState(S.state);
   if (!S.state.case.tables.bus.length) show("network");
-  if (S.state.source && S.state.source.notes.length) show("results");  // conversion report
   // page parameters (used by pptools pprun's Network tab): ?solve=pf|opf solves on load
   // (with ?algorithm=NAME, else the default solver) and ?view=NAME opens that tab
   const qs = new URLSearchParams(location.search);
@@ -4454,7 +4137,10 @@ async function init() {
     }).catch(() => {});
   }
   const view = ({ tables: "case", series: "multistep", claude: "agent" })[qs.get("view")] || qs.get("view");  // former tab names (issue #133 for claude)
-  if (view && $(`#tabs [data-view="${view}"], #table-tabs [data-view="${view}"]`)) show(view);
+  if (view && (["network", "case", "multistep", "settings", "agent", "results", "issues"].includes(view) || $(`#table-tabs [data-view="${view}"]`))) {
+    show(view);
+    if (!["results", "issues"].includes(view)) showShell(tabOf(S.view));
+  }
 }
 
 busyRefresh();  // page load counts as pending work from the start

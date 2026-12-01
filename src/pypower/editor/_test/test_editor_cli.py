@@ -37,7 +37,7 @@ def test_serve_exit(capsys):
         sock.bind(("127.0.0.1",0))
         port = sock.getsockname()[1]
     out = {}
-    thread = threading.Thread(target=lambda: out.update(code=main(["serve","--no-browser","-p",str(port),"--token","t0k"])))
+    thread = threading.Thread(target=lambda: out.update(code=main(["serve","-p",str(port),"--token","t0k"])))
     thread.start()
     for _ in range(50):
         try:
@@ -66,6 +66,8 @@ def test_serve_exit(capsys):
 def test_serve_token_checked(capsys):
     assert main(["serve","--no-browser","--token","no spaces"]) == 1
     assert "--token must be" in capsys.readouterr().err
+    assert main(["serve"]) == 1 # the Arras Energy page always gives a token
+    assert "serve needs --token" in capsys.readouterr().err
 
 def test_verbose(tmp_path,caplog):
     import logging # pylint: disable=import-outside-toplevel

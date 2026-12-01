@@ -8,27 +8,25 @@ Examples
     python -m pypower.editor convert case14.py case14.glm
     python -m pypower.editor convert wecc240.raw wecc240.glm
     python -m pypower.editor check case14.glm
-    python -m pypower.editor serve case14.glm
     python -m pypower.editor --version
-    python -m pypower.editor serve case14.py --geodata case14_geodata.csv
     python -m pypower.editor convert case14.py case14.glm --verbose
 
-`check` outputs `case14.glm: no issues found`; `serve` prints the editor URL
-(with its session token, e.g. `http://localhost:8050/?token=...`) and opens
-it in a browser; `--version` prints `Arras PyPower` and the installed
-version (e.g. `Arras PyPower 0.3.3`); `--verbose` adds `INFO:` messages on stderr
-(files loaded and saved, and with `serve` each HTTP request, which only
-`--verbose` shows).
+`check` outputs `case14.glm: no issues found`; `--version` prints `Arras
+PyPower` and the installed version (e.g. `Arras PyPower 0.3.3`); `--verbose`
+adds `INFO:` messages on stderr (files loaded and saved, and with `serve`
+each HTTP request, which only `--verbose` shows).
+
+`serve FILE --token TOKEN` is the command the Arras Energy page runs to start
+the editor of a project's model (`EDITOR.command()`); it prints the editor
+URL and never opens a browser: the editor's page opens only inside the Arras
+Energy page (`arras --edit`, arras `UIDESIGN.md`).
 """
 
 import os
 import sys
-import secrets
 import argparse
 import logging
-import threading
 import warnings
-import webbrowser
 
 _logger = logging.getLogger(__file__)
 
@@ -57,8 +55,8 @@ def main(argv:list[str]|None=None) -> int:
     parser.add_argument("-g","--geodata",help="CSV of bus locations (BUS_I,LAT,LON,...) to add to the case (serve, convert)")
     parser.add_argument("-p","--port",type=int,default=8050,help="server port (default 8050)")
     parser.add_argument("--host",default="127.0.0.1",help="interface to listen on (default 127.0.0.1)")
-    parser.add_argument("--no-browser",action="store_true",help="do not open a browser")
-    parser.add_argument("--token",help="session token the editor URL must carry (serve; default: a new random token each start)")
+    parser.add_argument("--no-browser",action="store_true",help=argparse.SUPPRESS) # accepted: serve never opens a browser
+    parser.add_argument("--token",help="session token the editor URL must carry (serve; required)")
     parser.add_argument("-d","--debug",action="store_true",help="enable debug logging and traceback on exceptions")
     parser.add_argument("-v","--verbose",action="store_true",help="enable INFO messages (progress and server requests)")
     parser.add_argument("-w","--warning",action="store_true",help="enable warning messages from python")
@@ -118,7 +116,9 @@ def main(argv:list[str]|None=None) -> int:
         if args.geodata:
             case = case or Case(name="untitled")
             case.load_geodata(args.geodata)
-        token = args.token if args.token is not None else secrets.token_urlsafe(16)
+        if args.token is None:
+            raise ValueError("serve needs --token: Arras PyPower opens only in the Arras Energy page (run arras --edit)")
+        token = args.token
         if not token or not token.isascii() or not all(c.isalnum() or c in "-_." for c in token):
             raise ValueError("--token must be letters, digits, '-', '_' or '.'")
         server = None
@@ -127,14 +127,12 @@ def main(argv:list[str]|None=None) -> int:
         server = make_server(args.host,args.port,app,threaded=True)
         url = f"http://{'localhost' if args.host in ('127.0.0.1','0.0.0.0') else args.host}:{args.port}/?token={token}"
         print(f"")
-        print(f"Arras PyPower: create or edit power system models in your browser")
+        print(f"Arras PyPower: the pypower editor of the Arras Energy page")
         print(f"")
         print(f"    File... {path or 'new case'}")
         print(f"    URL.... {url}")
         print(f"")
         print(f"    Ctrl-C to stop server")
-        if not args.no_browser:
-            threading.Timer(1.0,lambda: webbrowser.open(url)).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:

@@ -81,7 +81,7 @@ adds, moves, or deletes a file.
 | Path | Purpose | Notes |
 |---|---|---|
 | `src/pypower/editor/__init__.py` | package docs; `EDITOR` (`PypowerEditor`), the `arras.editors` entry point | lazy re-exports of `Case`, `create_app`, `main`; tested by `_test/test_editor_arras.py` |
-| `src/pypower/editor/__main__.py` | `python -m pypower.editor serve|convert|check` | the command `EDITOR.command()` runs |
+| `src/pypower/editor/__main__.py` | `python -m pypower.editor serve|convert|check` | `serve` is the command `EDITOR.command()` runs |
 | `src/pypower/editor/README.md` | provenance (ppedit commit), the changes made, the funding acknowledgment | read by the About dialog (`server.about()`) |
 | `src/pypower/editor/LICENSE` | ppedit's MIT license | shown in the About dialog |
 | `src/pypower/editor/.gitignore` | test output | |
@@ -91,7 +91,7 @@ adds, moves, or deletes a file.
 | `src/pypower/editor/claude.py` | Agent tab sessions (Anthropic Messages API) | tested by `_test/test_editor_claude.py` (fake client) |
 | `src/pypower/editor/_branding.py` | `APP_NAME = "Arras PyPower"`, `APP_MARK` | private |
 | `src/pypower/editor/_cvxopf.py`, `src/pypower/editor/_dcline.py`, `src/pypower/editor/_psse.py`, `src/pypower/editor/_solveproc.py`, `src/pypower/editor/_tableio.py` | cvxopf solvers, DC line model (uses `arras._pypower.toggle_dcline`), PSS/E input, background solves, table import/export | private; tested by `_test/test_editor_<name>.py` |
-| `src/pypower/editor/static/index.html`, `src/pypower/editor/static/app.js`, `src/pypower/editor/static/style.css` | the editor page | `app.js` 4400 lines; read by section |
+| `src/pypower/editor/static/index.html`, `src/pypower/editor/static/app.js`, `src/pypower/editor/static/style.css` | the editor page, shown in a frame of the Arras Energy page (decision 1.8b) | `app.js` 4150 lines; read by section; the page protocol is in its "page protocol" section |
 | `src/pypower/editor/static/vendor/plotly-basic.min.js`, `src/pypower/editor/static/vendor/plotly-LICENSE.txt` | vendored Plotly (ppedit decision #2) | 1 MB minified; don't read |
 | `src/pypower/editor/cases/case*.py` | PYPOWER 5.1.16 built-in cases | unchanged from the sdist; `case300.py` 120 kB |
 | `src/pypower/editor/cases/README.md`, `src/pypower/editor/cases/LICENSE` | provenance and BSD license of the cases | |

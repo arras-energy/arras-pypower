@@ -29,9 +29,15 @@ def test_entry_point_is_light():
 
 def test_command():
     cmd = EDITOR.command("/tmp/case.glm","127.0.0.1",8123,"tok")
-    assert cmd == [sys.executable,"-m","pypower.editor","serve","/tmp/case.glm","--no-browser",
+    assert cmd == [sys.executable,"-m","pypower.editor","serve","/tmp/case.glm",
         "--host","127.0.0.1","-p","8123","--token","tok"]
     assert EDITOR.url("localhost",8123,"tok") == "http://localhost:8123/?token=tok"
+
+def test_embeds():
+    """The page runs inside the Arras Energy page (arras decision 16.16)"""
+    assert EDITOR.embeds is True and EDITOR.to_dict()["embeds"] is True
+    assert EDITOR.embed_url("localhost",8123,"tok","http://localhost:8070") \
+        == "http://localhost:8123/?token=tok&embed=http%3A%2F%2Flocalhost%3A8070"
 
 def test_editors_for(tmp_path):
     """GLM models that use module pypower, PYPOWER cases, PSS/E files; not gridlabd JSON"""
@@ -94,15 +100,17 @@ def test_page_server_lists_editor(tmp_path):
         headers=headers)
     item = res.get_json()["folders"]["models"][0]
     assert item["modules"] == ["pypower"] and item["editors"] == ["pypower"] and item["missing"] == []
-    res = client.post("/api/editor/open",json={"project":"p","file":"c14.glm","module":"pypower"},headers=headers)
+    res = client.post("/api/editor/open",json={"project":"p","file":"c14.glm","module":"pypower",
+        "parent":"http://localhost:8070"},headers=headers)
     try:
         assert res.status_code == 200,res.get_json()
-        url = res.get_json()["url"]
-        assert "?token=" in url
+        assert res.get_json()["embeds"] is True
+        url = res.get_json()["embed_url"]
+        assert "?token=" in url and "&embed=" in url
         import urllib.request, http.cookiejar # pylint: disable=import-outside-toplevel,multiple-imports
         browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         with browser.open(url,timeout=10) as page: # the token in the URL sets the session cookie
-            assert b"Arras PyPower" in page.read()
+            assert b"Arras PyPower" in page.read() and "embed=" in page.geturl() # the redirect keeps embed
         with browser.open(url.split("?")[0]+"api/state",timeout=10) as state:
             assert len(json.load(state)["case"]["tables"]["bus"]) == 14
     finally:
