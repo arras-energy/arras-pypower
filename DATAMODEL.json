@@ -1,0 +1,2613 @@
+{
+  "module": "pypower",
+  "generator": ".github/datamodel.py",
+  "globals": {
+    "pypower::message_flags": {
+      "type": "set",
+      "unit": null,
+      "keywords": {
+        "QUIET": 65536,
+        "WARNING": 131072,
+        "DEBUG": 262144,
+        "VERBOSE": 524288
+      },
+      "access": "PUBLIC",
+      "default": "",
+      "description": "module message control flags"
+    },
+    "pypower::autosize_angle": {
+      "type": "double",
+      "unit": "rad",
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+0 rad",
+      "description": "Autosize voltage angle to use (0 for no autosizing)"
+    },
+    "pypower::default_dcline_loss0": {
+      "type": "double",
+      "unit": "MW",
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+0 MW",
+      "description": "Default DC line power loss constant"
+    },
+    "pypower::default_dcline_loss1": {
+      "type": "double",
+      "unit": "MW/MW",
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+0.05 MW/MW",
+      "description": "Default DC line power loss factor"
+    },
+    "pypower::default_reactive_power_fraction": {
+      "type": "double",
+      "unit": "pu",
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+0.2 pu",
+      "description": "Default fraction of real power generation available for reactive power"
+    },
+    "pypower::minimum_voltage_magnitude_deadband": {
+      "type": "double",
+      "unit": "pu.kV",
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+0.002 pu.kV",
+      "description": "Minimum deadband on voltage magnitude control"
+    },
+    "pypower::minimum_voltage_angle_deadband": {
+      "type": "double",
+      "unit": "deg",
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+0.01 deg",
+      "description": "Minimum deadband on voltage angle control"
+    },
+    "pypower::timestamp_format": {
+      "type": "char256",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "",
+      "description": "Format for weather file timestamps ('' is RFC822/ISO8601)"
+    },
+    "pypower::version": {
+      "type": "int32",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "2",
+      "description": "Version of pypower used"
+    },
+    "pypower::solver_method": {
+      "type": "enumeration",
+      "unit": null,
+      "keywords": {
+        "GS": 4,
+        "FD_BX": 3,
+        "FD_XB": 2,
+        "NR": 1
+      },
+      "access": "PUBLIC",
+      "default": "NR",
+      "description": "PyPower solver method to use"
+    },
+    "pypower::maximum_timestep": {
+      "type": "double",
+      "unit": "s",
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+0 s",
+      "description": "Maximum timestep allowed between solutions"
+    },
+    "pypower::baseMVA": {
+      "type": "double",
+      "unit": "MVA",
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+100 MVA",
+      "description": "Base MVA value"
+    },
+    "pypower::enable_opf": {
+      "type": "bool",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "FALSE",
+      "description": "Flag to enable optimal powerflow (OPF) solver"
+    },
+    "pypower::opf_update_interval": {
+      "type": "double",
+      "unit": "s",
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+0 s",
+      "description": "Interval at which to update OPF solution (only if enable_opf is TRUE, 0 is always)"
+    },
+    "pypower::stop_on_failure": {
+      "type": "bool",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "FALSE",
+      "description": "Flag to stop simulation on solver failure"
+    },
+    "pypower::save_case": {
+      "type": "bool",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "FALSE",
+      "description": "Flag to save pypower case data and results"
+    },
+    "pypower::controllers_path": {
+      "type": "char1024",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "",
+      "description": "Path to find module containing controller functions"
+    },
+    "pypower::controllers": {
+      "type": "char1024",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "",
+      "description": "Python module containing controller functions"
+    },
+    "pypower::solver_update_resolution": {
+      "type": "double",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+1e-08",
+      "description": "Minimum difference before a value is considered changed"
+    },
+    "pypower::maximum_iterations": {
+      "type": "int32",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "0",
+      "description": "Maximum iterations (0 defaults to pypower default for solver_method)"
+    },
+    "pypower::solution_tolerance": {
+      "type": "double",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+0",
+      "description": "Solver convergence error tolerante (0 defaults to pypower default)"
+    },
+    "pypower::solver_status": {
+      "type": "enumeration",
+      "unit": null,
+      "keywords": {
+        "INIT": 0,
+        "SUCCESS": 1,
+        "FAILED": 2
+      },
+      "access": "PUBLIC",
+      "default": "INIT",
+      "description": "Result of the last pypower solver run"
+    },
+    "pypower::enforce_q_limits": {
+      "type": "bool",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "FALSE",
+      "description": "Enable enforcement of reactive power limits"
+    },
+    "pypower::use_dc_powerflow": {
+      "type": "bool",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "FALSE",
+      "description": "Enable use of DC powerflow solution"
+    },
+    "pypower::save_format": {
+      "type": "enumeration",
+      "unit": null,
+      "keywords": {
+        "CSV": 0,
+        "JSON": 1,
+        "PY": 2
+      },
+      "access": "PUBLIC",
+      "default": "CSV",
+      "description": "Save case format"
+    },
+    "pypower::total_loss": {
+      "type": "double",
+      "unit": "MW",
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+0 MW",
+      "description": "System-wide line losses"
+    },
+    "pypower::generation_shortfall": {
+      "type": "double",
+      "unit": "MW",
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+0 MW",
+      "description": "System-wide generation shortfall"
+    },
+    "pypower::with_emissions": {
+      "type": "bool",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "FALSE",
+      "description": "Include emissions results"
+    },
+    "pypower::maximum_iterations_opf": {
+      "type": "int32",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "10",
+      "description": "Maximum iterations allowed for OPF"
+    },
+    "pypower::opf_feasibility_tolerance": {
+      "type": "double",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+1.3",
+      "description": "OPF feasibility condition convergence tolerance"
+    },
+    "pypower::opf_gradient_tolerance": {
+      "type": "double",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+3",
+      "description": "OPF gradient convergence tolerance"
+    },
+    "pypower::opf_condition_tolerance": {
+      "type": "double",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+1000",
+      "description": "OPF complimentary condition convergence tolerance"
+    },
+    "pypower::opf_cost_tolerance": {
+      "type": "double",
+      "unit": null,
+      "keywords": {},
+      "access": "PUBLIC",
+      "default": "+0.01",
+      "description": "OPF cost convergence tolerance"
+    }
+  },
+  "classes": {
+    "bus": {
+      "parent": null,
+      "python": "pypower.bus.Bus",
+      "summary": "a PYPOWER bus",
+      "passconfig": [
+        "PRETOPDOWN",
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 9,
+      "events": {
+        "init": "python:pypower.init",
+        "precommit": "python:pypower.precommit",
+        "presync": "python:pypower.presync"
+      },
+      "properties": {
+        "bus_i": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "bus number (1 to 29997)"
+        },
+        "S": {
+          "type": "complex",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0+0i",
+          "description": "base load demand not counting child objects, including weather sensitivities, copied to Pd,Qd by default (MVA)"
+        },
+        "type": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "PQREF": 1,
+            "NONE": 4,
+            "REF": 3,
+            "PV": 2,
+            "PQ": 1,
+            "UNKNOWN": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "bus type (1 = PQ, 2 = PV, 3 = ref, 4 = isolated)"
+        },
+        "Pd": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0 MW",
+          "description": "real power demand (MW)"
+        },
+        "Qd": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0 MVAr",
+          "description": "reactive power demand (MVAr)"
+        },
+        "Gs": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0 MW",
+          "description": "shunt conductance (MW at V = 1.0 per unit)"
+        },
+        "Bs": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0 MVAr",
+          "description": "shunt susceptance (MVAr at V = 1.0 per unit)"
+        },
+        "area": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "area number, 1-100"
+        },
+        "baseKV": {
+          "type": "double",
+          "unit": "kV",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": "0.0",
+          "description": "base voltage (kV)"
+        },
+        "Vm": {
+          "type": "double",
+          "unit": "pu.kV",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "1 pu.V",
+          "description": "voltage magnitude (per unit)"
+        },
+        "Va": {
+          "type": "double",
+          "unit": "deg",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0 deg",
+          "description": "voltage angle (degrees)"
+        },
+        "zone": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "loss zone (1-999)"
+        },
+        "Vmax": {
+          "type": "double",
+          "unit": "pu.kV",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "1.2 pu.kV",
+          "description": "maximum voltage magnitude (per unit)"
+        },
+        "Vmin": {
+          "type": "double",
+          "unit": "pu.kV",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.8 pu.kV",
+          "description": "minimum voltage magnitude (per unit)"
+        },
+        "lam_P": {
+          "type": "double",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "Lagrange multiplier on real power mismatch (u/MW)"
+        },
+        "lam_Q": {
+          "type": "double",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "Lagrange multiplier on reactive power mismatch (u/MVAr)"
+        },
+        "mu_Vmax": {
+          "type": "double",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on upper voltage limit (u/per unit)"
+        },
+        "mu_Vmin": {
+          "type": "double",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on lower voltage limit (u/per unit)"
+        },
+        "weather_file": {
+          "type": "char1024",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "Source object for weather data"
+        },
+        "weather_variables": {
+          "type": "char1024",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "Weather variable column names (col1,col2,...)"
+        },
+        "weather_resolution": {
+          "type": "double",
+          "unit": "s",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "3600 s",
+          "description": "Weather time downsampling resolution (s)"
+        },
+        "Sn": {
+          "type": "double",
+          "unit": "W/m^2",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Solar direct normal irradiance (W/m^2)"
+        },
+        "Sh": {
+          "type": "double",
+          "unit": "W/m^2",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Solar horizontal irradiance (W/m^2)"
+        },
+        "Sg": {
+          "type": "double",
+          "unit": "W/m^2",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Solar global irradiance (W/m^2)"
+        },
+        "Wd": {
+          "type": "double",
+          "unit": "deg",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Wind direction (deg)"
+        },
+        "Ws": {
+          "type": "double",
+          "unit": "m/2",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Wind speed (m/2)"
+        },
+        "Td": {
+          "type": "double",
+          "unit": "degC",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Dry-bulb air temperature (degC)"
+        },
+        "Tw": {
+          "type": "double",
+          "unit": "degC",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Wet-bulb air temperature (degC)"
+        },
+        "RH": {
+          "type": "double",
+          "unit": "%",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Relative humidity (%)"
+        },
+        "PW": {
+          "type": "double",
+          "unit": "in",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Precipitable_water (in)"
+        },
+        "HI": {
+          "type": "double",
+          "unit": "degF",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Heat index (degF)"
+        },
+        "weather_sensitivity": {
+          "type": "char1024",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "Weather sensitivities {PROP: VAR[ REL VAL],SLOPE[; ...]}"
+        }
+      }
+    },
+    "branch": {
+      "parent": null,
+      "python": "pypower.branch.Branch",
+      "summary": "a PYPOWER branch (line or transformer)",
+      "passconfig": [
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 9,
+      "events": {
+        "init": "python:pypower.init"
+      },
+      "properties": {
+        "from": {
+          "type": "object",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": null,
+          "description": "from bus name",
+          "references": [
+            "bus"
+          ]
+        },
+        "to": {
+          "type": "object",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": null,
+          "description": "to bus name",
+          "references": [
+            "bus"
+          ]
+        },
+        "fbus": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0",
+          "description": "from bus number"
+        },
+        "tbus": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0",
+          "description": "to bus number"
+        },
+        "r": {
+          "type": "double",
+          "unit": "pu.Ohm",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "resistance (per unit)"
+        },
+        "x": {
+          "type": "double",
+          "unit": "pu.Ohm",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "reactance (per unit)"
+        },
+        "b": {
+          "type": "double",
+          "unit": "pu.S",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "total line charging susceptance (per unit)"
+        },
+        "rateA": {
+          "type": "double",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": "0.0",
+          "description": "MVA rating A (long term rating)"
+        },
+        "rateB": {
+          "type": "double",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0 MVA",
+          "description": "MVA rating B (short term rating)"
+        },
+        "rateC": {
+          "type": "double",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0 MVA",
+          "description": "MVA rating C (emergency term rating)"
+        },
+        "ratio": {
+          "type": "double",
+          "unit": "pu",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0 pu",
+          "description": "transformer off nominal turns ratio"
+        },
+        "angle": {
+          "type": "double",
+          "unit": "deg",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0 deg",
+          "description": "transformer phase shift angle (degrees)"
+        },
+        "status": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "IN": 1,
+            "OUT": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "IN",
+          "description": "initial branch status, IN=1 - in service, OUT=0 - out of service"
+        },
+        "angmin": {
+          "type": "double",
+          "unit": "deg",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "-360 deg",
+          "description": "minimum angle difference, angle(Vf) - angle(Vt) (degrees)"
+        },
+        "angmax": {
+          "type": "double",
+          "unit": "deg",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "360 deg",
+          "description": "maximum angle difference, angle(Vf) - angle(Vt) (degrees)"
+        },
+        "current": {
+          "type": "complex",
+          "unit": "A",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0+0i",
+          "description": "line current (A)"
+        },
+        "loss": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "line loss (MW)"
+        },
+        "mu_sfrom": {
+          "type": "double",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on MVA limit at 'from' bus"
+        },
+        "mu_sto": {
+          "type": "double",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on MVA limit at 'to' bus "
+        },
+        "mu_angmin": {
+          "type": "double",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier lower angle difference limit"
+        },
+        "mu_angmax": {
+          "type": "double",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier upper angle difference limit"
+        }
+      }
+    },
+    "dcline": {
+      "parent": null,
+      "python": "pypower.dcline.Dcline",
+      "summary": "a PYPOWER DC line",
+      "passconfig": [
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 9,
+      "events": {
+        "init": "python:pypower.init",
+        "precommit": "python:pypower.precommit"
+      },
+      "properties": {
+        "from": {
+          "type": "object",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": null,
+          "description": "'from' bus name",
+          "references": [
+            "bus"
+          ]
+        },
+        "to": {
+          "type": "object",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": null,
+          "description": "'to' bus name",
+          "references": [
+            "bus"
+          ]
+        },
+        "fbus": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0",
+          "description": "'from' bus number"
+        },
+        "tbus": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0",
+          "description": "'to' bus number"
+        },
+        "status": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "OUT": 0,
+            "IN": 1
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "IN",
+          "description": "initial branch status, IN=1 - in service, OUT=0 - out of service"
+        },
+        "Sfrom": {
+          "type": "complex",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": "0+0i",
+          "description": "MVA flow in at 'from' bus"
+        },
+        "Sto": {
+          "type": "complex",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": "0+0i",
+          "description": "MW flow in at 'to' bus"
+        },
+        "Vfrom": {
+          "type": "double",
+          "unit": "pu.V",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "1 pu.V",
+          "description": "voltage setpoint at 'from' bus (p.u.)"
+        },
+        "Vto": {
+          "type": "double",
+          "unit": "pu.V",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "1 pu.V",
+          "description": "voltage setpoint at  'to'  bus (p.u.)"
+        },
+        "Pmin": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "lower limit on PF (MW flow at 'from' end)"
+        },
+        "Pmax": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "upper limit on PF (MW flow at 'from' end)"
+        },
+        "Qminf": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "lower limit on MVAr injection at 'from' bus"
+        },
+        "Qmaxf": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "upper limit on MVAr injection at 'from' bus"
+        },
+        "Qmint": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "lower limit on MVAr injection at  'to'  bus"
+        },
+        "Qmaxt": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "upper limit on MVAr injection at  'to'  bus"
+        },
+        "loss0": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "constant term of linear loss function (MW) on Sfrom"
+        },
+        "loss1": {
+          "type": "double",
+          "unit": "MW/MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "linear term of linear loss function (MW/MW) w.r.t Sfrom"
+        },
+        "mu_Pmin": {
+          "type": "double",
+          "unit": "$/MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on lower flow limit at 'from' bus"
+        },
+        "mu_Pmax": {
+          "type": "double",
+          "unit": "$/MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on upper flow limit at 'from' bus"
+        },
+        "mu_Qminf": {
+          "type": "double",
+          "unit": "$/MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on lower VAr limit at 'from' bus"
+        },
+        "mu_Qmaxf": {
+          "type": "double",
+          "unit": "$/MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on upper VAr limit at 'from' bus"
+        },
+        "mu_Qmint": {
+          "type": "double",
+          "unit": "$/MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on lower VAr limit at 'to' bus"
+        },
+        "mu_Qmaxt": {
+          "type": "double",
+          "unit": "$/MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on upper VAr limit at 'to' bus"
+        },
+        "control": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "TO": 1,
+            "FROM": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "TO",
+          "description": "Control point at which power flow is regulated"
+        }
+      }
+    },
+    "gen": {
+      "parent": null,
+      "python": "pypower.gen.Gen",
+      "summary": "a PYPOWER generator",
+      "passconfig": [
+        "PRETOPDOWN",
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 9,
+      "events": {
+        "init": "python:pypower.init",
+        "precommit": "python:pypower.precommit",
+        "presync": "python:pypower.presync"
+      },
+      "properties": {
+        "bus": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "bus number"
+        },
+        "Pg": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "real power output (MW)"
+        },
+        "Qg": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "reactive power output (MVAr)"
+        },
+        "Qmax": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "maximum reactive power output (MVAr)"
+        },
+        "Qmin": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "minimum reactive power output (MVAr)"
+        },
+        "Vg": {
+          "type": "double",
+          "unit": "pu.kV",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "1 pu.kV",
+          "description": "voltage magnitude setpoint (per unit)"
+        },
+        "mBase": {
+          "type": "double",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "100 MVA",
+          "description": "total MVA base of machine, defaults to baseMVA"
+        },
+        "status": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "OUT_OF_SERVICE": 0,
+            "IN_SERVICE": 1
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "IN_SERVICE",
+          "description": "1 - in service, 0 - out of service"
+        },
+        "Pmax": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "maximum real power output (MW)"
+        },
+        "Pmin": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "minimum real power output (MW)"
+        },
+        "Pc1": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "lower real power output of PQ capability curve (MW)"
+        },
+        "Pc2": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "upper real power output of PQ capability curve (MW)"
+        },
+        "Qc1min": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "minimum reactive power output at Pc1 (MVAr)"
+        },
+        "Qc1max": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "maximum reactive power output at Pc1 (MVAr)"
+        },
+        "Qc2min": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "minimum reactive power output at Pc2 (MVAr)"
+        },
+        "Qc2max": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "maximum reactive power output at Pc2 (MVAr)"
+        },
+        "ramp_agc": {
+          "type": "double",
+          "unit": "MW/min",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "ramp rate for load following/AGC (MW/min)"
+        },
+        "ramp_10": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "ramp rate for 10 minute reserves (MW)"
+        },
+        "ramp_30": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "ramp rate for 30 minute reserves (MW)"
+        },
+        "ramp_q": {
+          "type": "double",
+          "unit": "MVAr/min",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "ramp rate for reactive power (2 sec timescale) (MVAr/min)"
+        },
+        "apf": {
+          "type": "double",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "area participation factor"
+        },
+        "mu_Pmax": {
+          "type": "double",
+          "unit": "pu./MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on upper Pg limit (per unit/MW)"
+        },
+        "mu_Pmin": {
+          "type": "double",
+          "unit": "pu./MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on lower Pg limit (per unit/MW)"
+        },
+        "mu_Qmax": {
+          "type": "double",
+          "unit": "pu./MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on upper Qg limit (per unit/MVAr)"
+        },
+        "mu_Qmin": {
+          "type": "double",
+          "unit": "pu./MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Kuhn-Tucker multiplier on lower Qg limit (per unit/MVAr)"
+        }
+      }
+    },
+    "gencost": {
+      "parent": null,
+      "python": "pypower.gencost.Gencost",
+      "summary": "a PYPOWER generator cost model",
+      "passconfig": [
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 9,
+      "events": {
+        "init": "python:pypower.init"
+      },
+      "properties": {
+        "model": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "POLYNOMIAL": 2,
+            "PIECEWISE": 1,
+            "UNKNOWN": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "cost model (1=piecewise linear, 2=polynomial)"
+        },
+        "startup": {
+          "type": "double",
+          "unit": "$",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "startup cost ($)"
+        },
+        "shutdown": {
+          "type": "double",
+          "unit": "$",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "shutdown cost($)"
+        },
+        "costs": {
+          "type": "char1024",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "cost model (comma-separate values)"
+        }
+      }
+    },
+    "geodata": {
+      "parent": null,
+      "python": "pypower.geodata.Geodata",
+      "summary": "values by location played into objects",
+      "passconfig": [
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 9,
+      "events": {
+        "init": "python:pypower.init",
+        "precommit": "python:pypower.precommit"
+      },
+      "properties": {
+        "file": {
+          "type": "char1024",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "geodata file name"
+        },
+        "target": {
+          "type": "char1024",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "geodata target class and property, e.g., CLASS::PROPERTY or OBJECT.PROPERTY"
+        },
+        "scale": {
+          "type": "double",
+          "unit": "pu",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "1 pu",
+          "description": "scale to apply to geodata values in file before writing to target"
+        }
+      }
+    },
+    "load": {
+      "parent": null,
+      "python": "pypower.load.Load",
+      "summary": "a ZIP load on a bus",
+      "passconfig": [
+        "PRETOPDOWN",
+        "BOTTOMUP",
+        "POSTTOPDOWN",
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 9,
+      "events": {
+        "init": "python:pypower.init",
+        "presync": "python:pypower.presync",
+        "sync": "python:pypower.sync",
+        "postsync": "python:pypower.postsync"
+      },
+      "properties": {
+        "S": {
+          "type": "complex",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0+0i",
+          "description": "total load (MVA)"
+        },
+        "Z": {
+          "type": "complex",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0+0i",
+          "description": "constant impedance load (MVA)"
+        },
+        "I": {
+          "type": "complex",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0+0i",
+          "description": "constant current load (MVA)"
+        },
+        "P": {
+          "type": "complex",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0+0i",
+          "description": "constant power load (MVA)"
+        },
+        "V": {
+          "type": "complex",
+          "unit": "pu.V",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0+0i",
+          "description": "bus voltage (V)"
+        },
+        "Vn": {
+          "type": "double",
+          "unit": "kV",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "nominal voltage (kV)"
+        },
+        "status": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "CURTAILED": 2,
+            "ONLINE": 1,
+            "OFFLINE": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "load status"
+        },
+        "response": {
+          "type": "double",
+          "unit": "pu",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "curtailment response as fractional load reduction"
+        },
+        "controller": {
+          "type": "char256",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "controller python function name"
+        }
+      }
+    },
+    "powerplant": {
+      "parent": null,
+      "python": "pypower.powerplant.Powerplant",
+      "summary": "a power plant on a bus or a generator",
+      "passconfig": [
+        "PRETOPDOWN",
+        "BOTTOMUP",
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 9,
+      "events": {
+        "init": "python:pypower.init",
+        "precommit": "python:pypower.precommit",
+        "presync": "python:pypower.presync",
+        "sync": "python:pypower.sync",
+        "commit": "python:pypower.commit"
+      },
+      "properties": {
+        "city": {
+          "type": "char32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "City in which powerplant is located"
+        },
+        "county": {
+          "type": "char32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "County in which powerplant is located"
+        },
+        "state": {
+          "type": "char32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "State in which powerplant is located"
+        },
+        "zipcode": {
+          "type": "char32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "Zipcode in which powerplant is located"
+        },
+        "country": {
+          "type": "char32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "Country in which powerplant is located"
+        },
+        "naics_code": {
+          "type": "char32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "Powerplant NAICS code"
+        },
+        "naics_description": {
+          "type": "char256",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "Powerplant NAICS description"
+        },
+        "plant_code": {
+          "type": "char32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "Generator plant code number"
+        },
+        "generator": {
+          "type": "set",
+          "unit": null,
+          "keywords": {
+            "CS": 2048,
+            "CC": 1024,
+            "PV": 512,
+            "CT": 256,
+            "ES": 128,
+            "WT": 64,
+            "FW": 32,
+            "IC": 16,
+            "AT": 8,
+            "ST": 4,
+            "HT": 2,
+            "UNKNOWN": 1
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "Generator type"
+        },
+        "fuel": {
+          "type": "set",
+          "unit": null,
+          "keywords": {
+            "NG": 32768,
+            "COAL": 16384,
+            "WATER": 8192,
+            "NUC": 4096,
+            "GAS": 2048,
+            "OTHER": 1024,
+            "WOOD": 512,
+            "UNKNOWN": 256,
+            "OIL": 128,
+            "BIO": 64,
+            "WASTE": 32,
+            "COKE": 16,
+            "GEO": 8,
+            "SUN": 4,
+            "WIND": 2,
+            "ELEC": 1
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "Generator fuel type"
+        },
+        "status": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "ONLINE": 1,
+            "OFFLINE": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "Generator status"
+        },
+        "operating_capacity": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Generator normal operating capacity (MW)"
+        },
+        "summer_capacity": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Generator summer operating capacity (MW)"
+        },
+        "winter_capacity": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Generator winter operating capacity (MW)"
+        },
+        "capacity_factor": {
+          "type": "double",
+          "unit": "pu",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Generator capacity factor (pu)"
+        },
+        "substation_1": {
+          "type": "char256",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "Substation 1 id"
+        },
+        "substation_2": {
+          "type": "char256",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "Substation 2 id"
+        },
+        "storage_capacity": {
+          "type": "double",
+          "unit": "MWh",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Energy storage capacity (MWh)"
+        },
+        "charging_capacity": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Energy storage charging capacity (MW)"
+        },
+        "storage_efficiency": {
+          "type": "double",
+          "unit": "pu",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "1 pu",
+          "description": "Energy storage round-trip efficiency (pu)"
+        },
+        "state_of_charge": {
+          "type": "double",
+          "unit": "pu",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Energy storage state of charge (pu)"
+        },
+        "S": {
+          "type": "complex",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0+0i",
+          "description": "power generation setpoint (MVA)"
+        },
+        "controller": {
+          "type": "char256",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "controller python function name"
+        },
+        "startup_cost": {
+          "type": "double",
+          "unit": "$",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "generator startup cost ($)"
+        },
+        "shutdown_cost": {
+          "type": "double",
+          "unit": "$",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "generator shutdown cost ($)"
+        },
+        "fixed_cost": {
+          "type": "double",
+          "unit": "$/h",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "generator fixed cost ($/h)"
+        },
+        "variable_cost": {
+          "type": "double",
+          "unit": "$/MWh",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "generator variable cost ($/MWh)"
+        },
+        "scarcity_cost": {
+          "type": "double",
+          "unit": "$/MW^2/h",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "generator scarcity cost ($/MW^2h)"
+        },
+        "energy_rate": {
+          "type": "double",
+          "unit": "MWh/unit",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "generator heat rate/fuel efficiency (MWh/unit)"
+        },
+        "ramp_rate": {
+          "type": "double",
+          "unit": "MW/min",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "generator ramp rate (MWH/min)"
+        },
+        "total_cost": {
+          "type": "double",
+          "unit": "$",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "generator total operating cost ($)"
+        },
+        "emissions_rate": {
+          "type": "double",
+          "unit": "tonne/MWh",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "generator heat rate/fuel efficiency (tonne/MWh)"
+        },
+        "total_emissions": {
+          "type": "double",
+          "unit": "tonne",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "generator total operating cost (tonne)"
+        },
+        "Pg": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "generator actual real power output (MW)"
+        },
+        "Qg": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "generator actual reactive power output (MW)"
+        },
+        "Tnominal": {
+          "type": "double",
+          "unit": "degC",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "powerplant nominal operating temperature (degC)"
+        },
+        "derating": {
+          "type": "double",
+          "unit": "pu/degC",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "powerplant temperature derating constant (pu/degC)"
+        },
+        "Tcutoff": {
+          "type": "double",
+          "unit": "degC",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "powerplant cutoff temperature (degC)"
+        },
+        "weather": {
+          "type": "object",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": null,
+          "description": "weather object",
+          "references": [
+            "weather"
+          ]
+        }
+      }
+    },
+    "powerline": {
+      "parent": null,
+      "python": "pypower.powerline.Powerline",
+      "summary": "a line that sets a branch's impedance",
+      "passconfig": [
+        "PRETOPDOWN",
+        "BOTTOMUP",
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 9,
+      "events": {
+        "init": "python:pypower.init",
+        "presync": "python:pypower.presync",
+        "sync": "python:pypower.sync"
+      },
+      "properties": {
+        "length": {
+          "type": "double",
+          "unit": "mile",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": "0.0",
+          "description": "length (miles)"
+        },
+        "impedance": {
+          "type": "complex",
+          "unit": "Ohm/mile",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": "0+0i",
+          "description": "line impedance (Ohm/mile)"
+        },
+        "susceptance": {
+          "type": "double",
+          "unit": "S/mile",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "line susceptance (S/mile)"
+        },
+        "status": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "OUT": 0,
+            "IN": 1
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "IN",
+          "description": "line status (IN or OUT)"
+        },
+        "composition": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "PARALLEL": 2,
+            "SERIES": 1,
+            "NONE": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "parent line composition (SERIES or PARALLEL)"
+        }
+      }
+    },
+    "relay": {
+      "parent": null,
+      "python": "pypower.relay.Relay",
+      "summary": "a controlled switch on a branch",
+      "passconfig": [
+        "BOTTOMUP",
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 9,
+      "events": {
+        "init": "python:pypower.init",
+        "sync": "python:pypower.sync"
+      },
+      "properties": {
+        "status": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "OPEN": 1,
+            "CLOSED": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "CLOSED",
+          "description": "relay status (OPEN or CLOSED)"
+        },
+        "controller": {
+          "type": "char256",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "controller python function name"
+        }
+      }
+    },
+    "scada": {
+      "parent": null,
+      "python": "pypower.scada.Scada",
+      "summary": "points shared with the controllers module",
+      "passconfig": [
+        "POSTTOPDOWN",
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 9,
+      "events": {
+        "init": "python:pypower.init",
+        "precommit": "python:pypower.precommit",
+        "commit": "python:pypower.commit"
+      },
+      "properties": {
+        "point": {
+          "type": "method",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": null,
+          "description": "Enable access to point specified as object <name>:<property>"
+        },
+        "write": {
+          "type": "bool",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "FALSE",
+          "description": "Enable write to point"
+        },
+        "record": {
+          "type": "bool",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "FALSE",
+          "description": "Enable recording of point to historian"
+        }
+      }
+    },
+    "shunt": {
+      "parent": null,
+      "python": "pypower.shunt.Shunt",
+      "summary": "a voltage-controlled shunt on a bus",
+      "passconfig": [
+        "BOTTOMUP",
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 7,
+      "events": {
+        "init": "python:pypower.init",
+        "precommit": "python:pypower.precommit",
+        "sync": "python:pypower.sync"
+      },
+      "properties": {
+        "control_mode": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "DISCRETE_Y": 5,
+            "DISCRETE_VSC": 4,
+            "DISCRETE_VAR": 3,
+            "CONTINUOUS_V": 2,
+            "DISCRETE_V": 1,
+            "FIXED": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "shunt control mode"
+        },
+        "status": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "ONLINE": 1,
+            "OFFLINE": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "shunt status"
+        },
+        "input": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "MAGNITUDE": 0,
+            "ANGLE": 1
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "voltage control input"
+        },
+        "output": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "REACTIVE": 0,
+            "REAL": 1
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "REACTIVE",
+          "description": "voltage control output"
+        },
+        "voltage_high": {
+          "type": "double",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": "0.0",
+          "description": "controlled voltage upper limit"
+        },
+        "voltage_low": {
+          "type": "double",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": "0.0",
+          "description": "controlled voltage lower limit"
+        },
+        "remote_bus": {
+          "type": "object",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": null,
+          "description": "remote bus name",
+          "references": [
+            "bus"
+          ]
+        },
+        "admittance": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "shunt admittance at unity voltage"
+        },
+        "steps_1": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "numbers of steps in control block 1"
+        },
+        "admittance_1": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "control block 1 shunt admittance step at unity voltage"
+        },
+        "steps_2": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "number of steps in control block 2"
+        },
+        "admittance_2": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "control block 2 shunt admittance step at unity voltage"
+        },
+        "steps_3": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "number of steps in control block 3"
+        },
+        "admittance_3": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "control block 3 shunt admittance step at unity voltage"
+        },
+        "steps_4": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "number of steps in control block 4"
+        },
+        "admittance_4": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "control block 4 shunt admittance step at unity voltage"
+        },
+        "steps_5": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "number of steps in control block 5"
+        },
+        "admittance_5": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "control block 5 shunt admittance step at unity voltage"
+        },
+        "steps_6": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "number of steps in control block 6"
+        },
+        "admittance_6": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "control block 6 shunt admittance step at unity voltage"
+        },
+        "steps_7": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "number of steps in control block 7"
+        },
+        "admittance_7": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "control block 7 shunt admittance step at unity voltage"
+        },
+        "steps_8": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "number of steps in control block 8"
+        },
+        "admittance_8": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "control block 8 shunt admittance step at unity voltage"
+        },
+        "dwell_time": {
+          "type": "double",
+          "unit": "s",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "control lockout"
+        },
+        "control_gain": {
+          "type": "double",
+          "unit": "MVAr/pu.V",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "proportional feedback control gain"
+        }
+      }
+    },
+    "transformer": {
+      "parent": null,
+      "python": "pypower.transformer.Transformer",
+      "summary": "a transformer that sets a branch's parameters",
+      "passconfig": [
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 9,
+      "events": {
+        "init": "python:pypower.init",
+        "precommit": "python:pypower.precommit"
+      },
+      "properties": {
+        "impedance": {
+          "type": "complex",
+          "unit": "Ohm",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": "0+0i",
+          "description": "transformer impedance (Ohm)"
+        },
+        "susceptance": {
+          "type": "double",
+          "unit": "S",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0 S",
+          "description": null
+        },
+        "rated_power": {
+          "type": "double",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": "0.0",
+          "description": "transformer power rating (MVA)"
+        },
+        "tap_ratio": {
+          "type": "double",
+          "unit": "pu",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "1 pu",
+          "description": "off-nominal turns ratio"
+        },
+        "phase_shift": {
+          "type": "double",
+          "unit": "deg",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "transformer phase shift (deg) - use 30 for DY or YD transformers"
+        },
+        "status": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "OUT": 0,
+            "IN": 1
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "IN",
+          "description": "transformer status (IN or OUT)"
+        }
+      }
+    },
+    "weather": {
+      "parent": null,
+      "python": "pypower.weather.Weather",
+      "summary": "weather values for powerplants",
+      "passconfig": [
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 9,
+      "events": {
+        "init": "python:pypower.init",
+        "precommit": "python:pypower.precommit"
+      },
+      "properties": {
+        "file": {
+          "type": "char1024",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "Source object for weather data"
+        },
+        "variables": {
+          "type": "char1024",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "Weather variable column names (col1,col2,...)"
+        },
+        "resolution": {
+          "type": "double",
+          "unit": "s",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "3600 s",
+          "description": "Weather time downsampling resolution (s)"
+        },
+        "Sn": {
+          "type": "double",
+          "unit": "W/m^2",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Solar direct normal irradiance (W/m^2)"
+        },
+        "Sh": {
+          "type": "double",
+          "unit": "W/m^2",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Solar horizontal irradiance (W/m^2)"
+        },
+        "Sg": {
+          "type": "double",
+          "unit": "W/m^2",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Solar global irradiance (W/m^2)"
+        },
+        "Wd": {
+          "type": "double",
+          "unit": "deg",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Wind direction (deg)"
+        },
+        "Ws": {
+          "type": "double",
+          "unit": "m/s",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Wind speed (m/s)"
+        },
+        "Td": {
+          "type": "double",
+          "unit": "degC",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Dry-bulb air temperature (degC)"
+        },
+        "Tw": {
+          "type": "double",
+          "unit": "degC",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Wet-bulb air temperature (degC)"
+        },
+        "RH": {
+          "type": "double",
+          "unit": "%",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Relative humidity (%)"
+        },
+        "PW": {
+          "type": "double",
+          "unit": "in",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Precipitable_water (in)"
+        },
+        "HI": {
+          "type": "double",
+          "unit": "degF",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "Heat index (degF)"
+        }
+      }
+    }
+  }
+}
