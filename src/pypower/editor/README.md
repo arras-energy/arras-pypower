@@ -94,6 +94,14 @@ Changes made to the ppedit files, and only these:
     exiting (not only with unsaved changes), so that closing the Arras
     Energy page's window asks even when the user interacted only with
     this frame, which some browsers require of the document that asks.
+11. Network legend (#8): the legend folds to a **Legend ▸** title button
+    and unfolds with **Legend ▾** (`setLegend()`, `legendBox()`; the
+    choice is kept in `localStorage` as `arras-pypower.legend`), lists
+    only the entries the drawn case uses (`legendUsage()`: bus types,
+    generators, loads, transformers, DC lines, closed and open breakers
+    and switches, the reference bus, disconnected buses, and the loading
+    scale or bands when branches have loading values), and is hidden when
+    it has nothing to explain. ppedit listed every entry of the style.
 
 Kept as in ppedit: the API, the `X-PPEdit` request header, the session
 cookie name, the tests (with their names and the branding changes), and

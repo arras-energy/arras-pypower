@@ -37,6 +37,7 @@ const S = {
   style: "simple",     // diagram style: simple, classic or oneline (set per case by defaultView)
   layout: "force",     // bus positions: force or geodata (set per case by defaultView)
   areas: (() => { try { return localStorage.getItem("arras-pypower.areas") === "1"; } catch (_) { return false; } })(), // color buses by area
+  legend: (() => { try { return localStorage.getItem("arras-pypower.legend") !== "0"; } catch (_) { return true; } })(), // legend open or folded
   labels: null,        // style -> {bus, branch}: Sets of label keys (see loadLabels)
   map: (() => {
     const def = { imagery: false, roads: false, states: true, stateNames: true, counties: false, countyNames: false };
@@ -2200,13 +2201,14 @@ function renderNetwork() {
   svg.classList.remove("oneline");
   svg.replaceChildren(...(geo ? [renderMap(svg.clientWidth, svg.clientHeight)] : []), g);
   hideOverlaps(svg);
-  renderLegend(!!res, classic);
+  renderLegend(res, classic ? "classic" : "simple", sum);
   areaLegend();
   if (G && (G.estimated.size || G.missing)) {
     const L = $("#legend");
     if (G.estimated.size) L.append(h("div", {}, `Dashed: ${G.estimated.size} bus(es) without geodata, placed near neighbors`));
     if (G.missing) L.append(h("div", {}, `${G.missing} bus(es) without geodata not shown`));
   }
+  legendBox();
   renderInspector();
   if (!c.tables.bus.length) {
     const t = sv("text", { x: svg.clientWidth / 2, y: svg.clientHeight / 2, "text-anchor": "middle", fill: "#69726e" });
@@ -2663,8 +2665,9 @@ function renderOneline() {
   }
   svg.replaceChildren(g);
   hideOverlaps(svg);
-  renderLegend(!!res, false, true);
+  renderLegend(res, "oneline", sum);
   areaLegend();
+  legendBox();
   renderInspector();
   if (!T.bus.length) {
     const t = sv("text", { x: svg.clientWidth / 2, y: svg.clientHeight / 2, "text-anchor": "middle", fill: "#69726e" });
@@ -2673,33 +2676,83 @@ function renderOneline() {
   }
 }
 
-function renderLegend(solved, classic, oneline = false) {
-  const L = $("#legend");
-  if (oneline) {
+// what the case draws, so the legend lists only the symbols the view shows (issue #8)
+function legendUsage(sum, res) {
+  const T = S.state.case.tables, ids = new Set(T.bus.map(b => b[0]));
+  const isXfmr = b => (b[8] && b[8] !== 0) || b[9];
+  const brs = T.branch.filter(b => ids.has(b[0]) && ids.has(b[1]));
+  const gens = T.gen.filter(g => ids.has(g[0]));
+  const off = loadsOff(), hasLoad = b => b[2] !== 0 || b[3] !== 0;
+  const nbus = T.bus.length;
+  const isolated = b => b[1] === 4 || (nbus > 1 && !sum.conn.has(b[0]));
+  const hasGen = b => sum.ngen.get(b[0]) > 0;
+  const loading = []; // loading % of the drawn in-service branches with a rating
+  if (res) T.branch.forEach((b, i) => {
+    const rb = res.branch[i];
+    if (ids.has(b[0]) && ids.has(b[1]) && b[10] === 1 && rb && rb.loading_pct !== null && rb.loading_pct !== undefined) loading.push(rb.loading_pct);
+  });
+  return {
+    bus: nbus > 0,
+    types: new Set(T.bus.map(b => b[1])),
+    gen: gens.length > 0,
+    genOn: gens.some(g => g[7] === 1),
+    genOff: gens.some(g => g[7] !== 1),
+    genBus: T.bus.some(hasGen),
+    load: T.bus.some(b => hasLoad(b) || off.has(b[0])),
+    loadOn: T.bus.some(b => hasLoad(b) && b[1] !== 4 && !off.has(b[0])),
+    loadOff: T.bus.some(b => (hasLoad(b) && b[1] === 4) || off.has(b[0])),
+    loadBus: T.bus.some(b => !hasGen(b) && hasLoad(b)),        // classic: load triangle
+    plainBus: T.bus.some(b => !hasGen(b) && !hasLoad(b)),      // classic: bus square
+    isolated: T.bus.some(isolated),
+    ref: T.bus.some(b => b[1] === 3),
+    branch: brs.length > 0,
+    branchOn: brs.some(b => b[10] === 1 && b[0] !== b[1]),
+    branchOff: brs.some(b => b[10] !== 1 && b[0] !== b[1]),
+    xfmr: brs.some(isXfmr),
+    dcline: T.dcline.some(d => ids.has(d[0]) && ids.has(d[1])),
+    loading,
+  };
+}
+
+function renderLegend(res, style, sum) {
+  const L = $("#legend"), U = legendUsage(sum, res), solved = !!res;
+  const when = (cond, ...items) => cond ? items : [];
+  const row = (...kids) => h("div", { class: "row" }, ...kids);
+  const bar = colors => h("span", { class: "bar", style: `background:linear-gradient(90deg,${colors.join(",")})` });
+  const loadBar = () => row("0%", bar([loadColor(0), loadColor(50), loadColor(100)]), "100%+");
+  const dc = when(U.dcline, row(h("span", { style: `color:${DC_COLOR}` }, "–·– DC"), "DC line"));
+  if (style === "oneline") {
     const shape = (svgInner) => {
       const s = sv("svg", { width: 18, height: 18, viewBox: "-9 -9 18 18" });
       s.innerHTML = svgInner;
       return s;
     };
     const st = 'stroke="#3d4744" stroke-width="1.3"';
+    const closedBreaker = shape(`<rect x="-4.5" y="-4.5" width="9" height="9" fill="#b42318" stroke="#7a1810"/>`);
+    const openBreaker = shape(`<rect x="-4.5" y="-4.5" width="9" height="9" fill="#fff" stroke="#2e7d4f" stroke-width="1.6"/>`);
+    const closedSwitch = shape(`<line x1="0" y1="-8" x2="0" y2="8" ${st} stroke-dasharray="3 2"/><line x1="0" y1="-5" x2="0" y2="5" ${st}/>`);
+    const openSwitch = shape(`<line x1="0" y1="-5" x2="5" y2="2" stroke="#2e7d4f" stroke-width="1.4"/><line x1="-3" y1="5" x2="3" y2="5" stroke="#2e7d4f" stroke-width="1.4"/>`);
+    const swOn = U.genOn || U.loadOn, swOff = U.genOff || U.loadOff;
+    const loaded = U.loading.length > 0;
     L.replaceChildren(
-      h("div", { class: "row" }, shape(`<circle r="7" fill="#fff" ${st}/><path d="M-4.5,0 c1.3,-4 3.2,-4 4.5,0 s3.2,4 4.5,0" fill="none" ${st}/>`), "generator"),
-      h("div", { class: "row" }, shape(`<path d="M-6,-4 L6,-4 L0,6 Z" fill="#3d4744"/>`), "load"),
-      h("div", { class: "row" }, shape(`<circle cy="-3.5" r="5" fill="none" ${st}/><circle cy="3.5" r="5" fill="none" ${st}/>`), "transformer"),
-      h("div", { class: "row" }, shape(`<rect x="-4.5" y="-4.5" width="9" height="9" fill="#b42318" stroke="#7a1810"/>`), "breaker closed",
-        shape(`<rect x="-4.5" y="-4.5" width="9" height="9" fill="#fff" stroke="#2e7d4f" stroke-width="1.6"/>`), "open"),
-      h("div", { class: "row" }, shape(`<line x1="0" y1="-8" x2="0" y2="8" ${st} stroke-dasharray="3 2"/><line x1="0" y1="-5" x2="0" y2="5" ${st}/>`), "switch closed",
-        shape(`<line x1="0" y1="-5" x2="5" y2="2" stroke="#2e7d4f" stroke-width="1.4"/><line x1="-3" y1="5" x2="3" y2="5" stroke="#2e7d4f" stroke-width="1.4"/>`), "open"),
-      h("div", { class: "row" }, shape(`<line x1="-8" y1="0" x2="8" y2="0" stroke="#1d2321" stroke-width="4"/>`), "bus: number, Vm∠Va"),
-      h("div", { class: "row" }, shape(`<line x1="0" y1="-9" x2="0" y2="9" stroke="${DC_COLOR}" stroke-width="2" stroke-dasharray="5 2 1.5 2"/><rect x="-4.5" y="-4.5" width="9" height="9" fill="#fff" stroke="${DC_COLOR}" stroke-width="1.2"/><line x1="-4.5" y1="4.5" x2="4.5" y2="-4.5" stroke="${DC_COLOR}" stroke-width="1"/>`), "DC line with converters"),
-      h("div", {}, "Dashed: generator/load connection (pseudo-line)"),
-      h("div", {}, "Flows MW | MVAr, + = downward (into the bus from a"),
-      h("div", {}, "generator, out of it to a load); arrow = MW direction"),
-      h("div", {}, solved ? "Line loading (% of rateA)" : "Branch flows and loading shown after a solve"),
-      ...(solved ? [h("div", { class: "row" }, "0%", h("span", { class: "bar", style: `background:linear-gradient(90deg,${loadColor(0)},${loadColor(50)},${loadColor(100)})` }), "100%+")] : []));
+      ...when(U.gen, row(shape(`<circle r="7" fill="#fff" ${st}/><path d="M-4.5,0 c1.3,-4 3.2,-4 4.5,0 s3.2,4 4.5,0" fill="none" ${st}/>`), "generator")),
+      ...when(U.load, row(shape(`<path d="M-6,-4 L6,-4 L0,6 Z" fill="#3d4744"/>`), "load")),
+      ...when(U.xfmr, row(shape(`<circle cy="-3.5" r="5" fill="none" ${st}/><circle cy="3.5" r="5" fill="none" ${st}/>`), "transformer")),
+      ...when(U.branchOn || U.branchOff, row(...(U.branchOn ? [closedBreaker, "breaker closed"] : []),
+        ...(U.branchOff ? [openBreaker, U.branchOn ? "open" : "breaker open"] : []))),
+      ...when(swOn || swOff, row(...(swOn ? [closedSwitch, "switch closed"] : []),
+        ...(swOff ? [openSwitch, swOn ? "open" : "switch open"] : []))),
+      ...when(U.bus, row(shape(`<line x1="-8" y1="0" x2="8" y2="0" stroke="#1d2321" stroke-width="4"/>`), "bus: number, Vm∠Va")),
+      ...when(U.dcline, row(shape(`<line x1="0" y1="-9" x2="0" y2="9" stroke="${DC_COLOR}" stroke-width="2" stroke-dasharray="5 2 1.5 2"/><rect x="-4.5" y="-4.5" width="9" height="9" fill="#fff" stroke="${DC_COLOR}" stroke-width="1.2"/><line x1="-4.5" y1="4.5" x2="4.5" y2="-4.5" stroke="${DC_COLOR}" stroke-width="1"/>`), "DC line with converters")),
+      ...when(U.gen || U.load, h("div", {}, "Dashed: generator/load connection (pseudo-line)")),
+      ...when(U.gen || U.load || U.branch || U.dcline,
+        h("div", {}, "Flows MW | MVAr, + = downward (into the bus from a"),
+        h("div", {}, "generator, out of it to a load); arrow = MW direction")),
+      ...when(U.branch && solved && loaded, h("div", {}, "Line loading (% of rateA)"), loadBar()),
+      ...when(U.branch && !solved, h("div", {}, "Branch flows and loading shown after a solve")));
     return;
   }
-  if (classic) {
+  if (style === "classic") {
     const shape = (svgInner) => {
       const s = sv("svg", { width: 16, height: 16, viewBox: "-8 -8 16 16" });
       s.innerHTML = svgInner;
@@ -2707,31 +2760,50 @@ function renderLegend(solved, classic, oneline = false) {
     };
     const st = 'stroke="#4b5652" stroke-width="1.3"';
     L.replaceChildren(
-      h("div", { class: "row" }, shape(`<circle r="6" fill="#dee2dd" ${st}/>`), "generator"),
-      h("div", { class: "row" }, shape(`<path d="M0,-6.5 L6,4.5 L-6,4.5 Z" fill="#dee2dd" ${st}/>`), "load"),
-      h("div", { class: "row" }, shape(`<rect x="-5" y="-5" width="10" height="10" fill="#dee2dd" ${st}/>`), "bus"),
-      h("div", { class: "row" }, shape(`<rect x="-5" y="-5" width="10" height="10" fill="none" ${st}/>`), "disconnected"),
-      h("div", { class: "row" }, shape(`<circle r="3" fill="#dee2dd" ${st}/><circle r="6.5" fill="none" ${st}/>`), "reference bus"),
-      h("div", {}, `Voltage magnitude (pu)${solved ? "" : " — case values; run PF for solution"}`),
-      h("div", { class: "row" }, "0.94", h("span", { class: "bar", style: `background:linear-gradient(90deg,${vColor(.94)},${vColor(1)},${vColor(1.06)})` }), "1.06"),
-      h("div", {}, solved ? "Line loading (% of rateA), MW flow labels" : "Line loading and MW flows shown after a solve"),
-      h("div", { class: "row" }, "0%", h("span", { class: "bar", style: `background:linear-gradient(90deg,${loadColor(0)},${loadColor(50)},${loadColor(100)})` }), "100%+"),
-      h("div", { class: "row" }, h("span", { style: `color:${DC_COLOR}` }, "–·– DC"), "DC line"),
-      h("div", {}, "Labels: bus, angle, G = generation, L = load"));
+      ...when(U.genBus, row(shape(`<circle r="6" fill="#dee2dd" ${st}/>`), "generator")),
+      ...when(U.loadBus, row(shape(`<path d="M0,-6.5 L6,4.5 L-6,4.5 Z" fill="#dee2dd" ${st}/>`), "load")),
+      ...when(U.plainBus, row(shape(`<rect x="-5" y="-5" width="10" height="10" fill="#dee2dd" ${st}/>`), "bus")),
+      ...when(U.isolated, row(shape(`<rect x="-5" y="-5" width="10" height="10" fill="none" ${st}/>`), "disconnected")),
+      ...when(U.ref, row(shape(`<circle r="3" fill="#dee2dd" ${st}/><circle r="6.5" fill="none" ${st}/>`), "reference bus")),
+      ...when(U.bus,
+        h("div", {}, `Voltage magnitude (pu)${solved ? "" : " — case values; run PF for solution"}`),
+        row("0.94", bar([vColor(.94), vColor(1), vColor(1.06)]), "1.06")),
+      ...when(U.branch && solved && U.loading.length, h("div", {}, "Line loading (% of rateA), MW flow labels"), loadBar()),
+      ...when(U.branch && !solved, h("div", {}, "Line loading and MW flows shown after a solve")),
+      ...dc,
+      ...when(U.bus, h("div", {}, "Labels: bus, angle, G = generation, L = load")));
   } else if (solved) {
+    const band = [[L => L < 80, "#5f8f80", "<80%"], [L => L >= 80 && L <= 100, "#c27c0e", "80–100%"], [L => L > 100, "#b42318", ">100%"]]
+      .filter(([f]) => U.loading.some(f));
     L.replaceChildren(
-      h("div", {}, "Voltage magnitude (pu)"),
-      h("div", { class: "row" }, "0.94", h("span", { class: "bar", style: `background:linear-gradient(90deg,${vColor(.94)},${vColor(1)},${vColor(1.06)})` }), "1.06"),
-      h("div", { class: "row" }, "Line loading: ", h("span", { style: "color:#5f8f80" }, "■ <80%"), h("span", { style: "color:#c27c0e" }, "■ 80–100%"), h("span", { style: "color:#b42318" }, "■ >100%")),
-      h("div", { class: "row" }, h("span", { style: `color:${DC_COLOR}` }, "–·– DC"), "DC line"));
+      ...when(U.bus, h("div", {}, "Voltage magnitude (pu)"), row("0.94", bar([vColor(.94), vColor(1), vColor(1.06)]), "1.06")),
+      ...when(band.length, row("Line loading: ", ...band.map(([, color, text]) => h("span", { style: `color:${color}` }, `■ ${text}`)))),
+      ...dc);
   } else {
     L.replaceChildren(
-      ...[[3, "REF"], [2, "PV"], [1, "PQ"], [4, "isolated"]].map(([t, n]) =>
-        h("div", { class: "row" }, h("span", { class: "sw", style: `background:${TYPE_COLOR[t]}` }), n)),
-      h("div", { class: "row" }, h("span", { class: "sw", style: "border:1.6px solid #8a5a12;background:none" }), "has generator"),
-      h("div", { class: "row" }, "– – transformer"),
-      h("div", { class: "row" }, h("span", { style: `color:${DC_COLOR}` }, "–·– DC"), "DC line"));
+      ...[[3, "REF"], [2, "PV"], [1, "PQ"], [4, "isolated"]].filter(([t]) => U.types.has(t)).map(([t, n]) =>
+        row(h("span", { class: "sw", style: `background:${TYPE_COLOR[t]}` }), n)),
+      ...when(U.genBus, row(h("span", { class: "sw", style: "border:1.6px solid #8a5a12;background:none" }), "has generator")),
+      ...when(U.xfmr, row("– – transformer")),
+      ...dc);
   }
+}
+
+// the legend folds to its title (saved in localStorage arras-pypower.legend) and is
+// hidden when the view draws nothing it explains (issue #8)
+function legendBox() {
+  const box = $("#legend-box"), open = S.legend;
+  box.hidden = !$("#legend").childElementCount;
+  box.classList.toggle("collapsed", !open);
+  const t = $("#legend-toggle");
+  t.textContent = open ? "Legend ▾" : "Legend ▸";
+  t.setAttribute("aria-expanded", open ? "true" : "false");
+  t.title = open ? "Hide the legend" : "Show the legend";
+}
+function setLegend(open) {
+  S.legend = open;
+  try { localStorage.setItem("arras-pypower.legend", open ? "1" : "0"); } catch (_) { /* storage unavailable */ }
+  legendBox();
 }
 
 // ---------------------------------------------------------------- geodata layout and map
@@ -4076,6 +4148,7 @@ async function init() {
     else if (t.name === "net-layout") setLayout(t.value);
     else if (t.id === "net-areas") setAreas(t.checked);
   });
+  $("#legend-toggle").addEventListener("click", () => setLegend(!S.legend));
   $("#map-menu").addEventListener("change", e => { if (e.target.dataset.layer) setMapLayer(e.target.dataset.layer, e.target.checked); });
   // the chooser filters on the last extension only (acceptList): check the whole name
   const formatRefused = (f, which) => {

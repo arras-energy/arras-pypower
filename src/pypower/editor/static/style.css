@@ -149,11 +149,20 @@ td.bad input { color: var(--err); }
 #net .node .gen, .bus-icon .gen { fill: none; stroke: var(--accent-2); stroke-width: 1.6; }
 #net .node .load, .bus-icon .load { stroke: #4b5652; stroke-width: 1.4; fill: #4b5652; }
 #net .node.err circle.body { stroke: var(--err); stroke-width: 3; }
-.legend {
+/* legend: folds to its title button (issue #8) */
+.legend-box {
   position: absolute; left: 12px; bottom: 12px; background: rgba(255,255,255,.94);
-  border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 11px; color: var(--muted);
-  display: grid; gap: 4px;
+  border: 1px solid var(--line); border-radius: 6px; font-size: 11px; color: var(--muted);
+  max-height: calc(100% - 64px); overflow: auto;
 }
+.legend-box[hidden] { display: none; }
+.legend-toggle {
+  display: block; width: 100%; text-align: left; border: 0; background: none; cursor: pointer;
+  padding: 5px 10px; font: inherit; font-weight: 600; color: var(--ink);
+}
+.legend-toggle:hover, .legend-toggle:focus-visible { color: var(--accent); outline: none; }
+.legend { display: grid; gap: 4px; padding: 0 10px 8px; }
+.legend-box.collapsed .legend { display: none; }
 /* diagram popup (issue #139): follows the pointer over buses, branches and devices */
 .net-tip {
   position: absolute; z-index: 20; pointer-events: none; white-space: pre-wrap; max-width: 360px;
