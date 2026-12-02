@@ -3514,6 +3514,30 @@ function stepsTable(r) {
   return { title: "Steps", columns: ["step", "time", "cost $/h", "Pg MW", "Pd MW", "loss MW"].concat(stores ? ["storage MW", "stored MWh"] : []), rows, wide: true };
 }
 
+// The Plot view of the Steps table (the Arras Energy page draws `plots` with
+// Plotly, arras decision 16.19): the same totals over the steps, cost on a
+// second axis and stored energy on a third; x is the step times when every
+// label starts with a date and time (STEP_TIME; the UTC offset is dropped, so
+// times show as labelled), else the step numbers. A click on a point shows
+// that step (the protocol's `step`).
+function stepsPlot(r) {
+  const stores = r.steps.some(s => (s.storage || []).some(x => x.solved));
+  const times = r.steps.map(s => { const m = STEP_TIME.exec(String(s.label)); return m ? `${m[1]} ${m[2]}` : null; });
+  const date = times.every(x => x);
+  const sum = (s, f) => s.reduce((a, x) => a + f(x), 0), solved = s => (s.storage || []).filter(x => x.solved);
+  const series = [
+    { name: "Pg MW", values: r.steps.map(s => sum(s.gen, g => g.Pg)) },
+    { name: "Pd MW", values: r.steps.map(s => sum(s.areas || [], a => a.Pd)) },
+    { name: "loss MW", values: r.steps.map(s => s.losses_MW) },
+    ...(stores ? [{ name: "storage MW", values: r.steps.map(s => sum(solved(s), x => x.Pdis - x.Pch)) }] : []),
+    { name: "cost $/h", values: r.steps.map(s => s.objective), axis: 2, dash: "dot" },
+    ...(stores ? [{ name: "stored MWh", values: r.steps.map(s => sum(solved(s), x => x.E ?? 0)), axis: 3, dash: "dash" }] : []),
+  ];
+  return { title: "Steps plot", table: "Steps", x: date ? { title: "time", values: times, date: true } : { title: "step", values: r.steps.map((_, i) => i + 1) },
+    series, axes: ["MW", "$/h"].concat(stores ? ["MWh"] : []), current: r.step,
+    filename: `${(S.state.case.name || "case").replace(/[^\w.-]+/g, "_")}_steps` };
+}
+
 function storageTable(r) {
   const t = S.state.case.tables;
   if (!r.storage || !r.storage.some(x => x.solved)) return null;
@@ -3563,7 +3587,7 @@ function resultsPayload() {
     columns: ["area", "name", "buses", "Pg MW", "Pd MW", "shunt MW", "loss MW", "export MW", "ref bus"].concat(opf ? ["price $/MWh"] : []),
     rows: r.areas.map(a => [a.area, a.name || "–", a.buses, fmt(a.Pg, 2), fmt(a.Pd, 2), fmt(a.shunt_MW, 2), fmt(a.losses_MW, 2), fmt(a.export_MW, 2), a.price_ref_bus ?? "–"]
       .concat(opf ? [fmt(a.lam_P, 3)] : [])) });
-  if (multi) out.tables.push(stepsTable(r));
+  if (multi) { out.tables.push(stepsTable(r)); out.plots = [stepsPlot(r)]; }
   return out;
 }
 

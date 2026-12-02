@@ -47,7 +47,7 @@ def test_index_embedded_page(client):
         assert kept in page,kept
     js = client.get("/static/app.js").get_data(as_text=True)
     for name in ("function exportAll(","function onMessage(","function solversExport(","function resultsPayload(",
-            "function issuesPayload(","postMessage("):
+            "function issuesPayload(","function stepsPlot(","out.plots =","postMessage("):
         assert name in js,name
     assert not re.search(r"[^.\w]confirm\(\s*[`\x27\x22]",js) # frames may not open confirm(): ask() instead
 

@@ -78,8 +78,11 @@ Changes made to the ppedit files, and only these:
     settings come from the Arras Energy page (`applySettings()`). New,
     Open (file and URL), Save as, Download, the folder chooser, Exit, and
     the server-restart command are gone (the Arras Energy page's Project
-    tab and projects folder replace them), as are the Results steps plot
-    and the conversion report view (the report is a note on Results). The
+    tab and projects folder replace them), as is the conversion report
+    view (the report is a note on Results). The Results steps plot is
+    exported as the Plot view of the Steps table (`stepsPlot()`, the
+    results' `plots`, `arras` decision 16.19), which the Arras Energy page
+    draws with its own Plotly; a click on a point chooses that step. The
     page's confirmations use its own dialog (`ask()`), because browsers
     may refuse `confirm()` in a frame of another origin; a save that the
     server wants confirmed is answered with `confirm` and `retry`, so the
