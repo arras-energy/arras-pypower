@@ -16,7 +16,10 @@
   <section id="view-network" class="view">
     <div class="network-wrap">
       <svg id="net" tabindex="0"></svg>
-      <div class="legend" id="legend"></div>
+      <div class="legend-box" id="legend-box" hidden>
+        <button type="button" class="legend-toggle" id="legend-toggle" aria-controls="legend" aria-expanded="true">Legend ▾</button>
+        <div class="legend" id="legend"></div>
+      </div>
       <div class="net-tip" id="net-tip" role="tooltip" hidden></div>
       <div class="net-tools">
         <div class="menu">
