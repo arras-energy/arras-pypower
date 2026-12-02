@@ -54,11 +54,10 @@ The `powerflow` module of `arras` reads `pypower` objects too: a `substation` wh
 
 ## Model editor
 
-`arras --edit` opens models that use `module pypower;` in Arras PyPower, the module's editor (`pypower.editor`): a browser editor of the bus, generator, branch, generator cost, DC line, and area tables, with a network diagram, checks, and PYPOWER power flow and optimal power flow. It is [eudoxys/ppedit](https://github.com/eudoxys/ppedit) imported into this package; it also opens PYPOWER `.py` and `.json` cases and PSS/E `.raw` files, and starts new models from PYPOWER's built-in cases. It runs on its own too:
+`arras --edit` opens models that use `module pypower;` in Arras PyPower, the module's editor (`pypower.editor`): a browser editor of the bus, generator, branch, generator cost, DC line, and area tables, with a network diagram, checks, and PYPOWER power flow and optimal power flow. It is [eudoxys/ppedit](https://github.com/eudoxys/ppedit) imported into this package; it also opens PYPOWER `.py` and `.json` cases and PSS/E `.raw` files, and starts new models from PYPOWER's built-in cases. Its page runs inside the Arras Energy page, which shows its tabs (*Network*, *Case*, *Multistep*) between *Project* and *Results*, its *Run PF ▾* and *Run OPF ▾* dropdowns in the top bar, and its results and issues on *Results* and *Issues* (`arras`'s `UIDESIGN.md`):
 
 ```bash
-arras --edit case14.glm
-python -m pypower.editor serve case14.glm
+arras --edit -P ieee14    # the project's active model in Arras PyPower
 python -m pypower.editor convert case14.py case14.glm
 ```
 

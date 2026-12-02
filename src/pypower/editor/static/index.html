@@ -9,76 +9,9 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="topbar">
-  <button id="brand" class="brand" title="About {{APP_NAME}}" aria-haspopup="dialog">{{APP_BRAND}}</button>
-  <div class="docinfo">
-    <input id="case-name" class="name-input" spellcheck="false" title="Case name">
-    <span id="dirty" class="dirty" title="Unsaved changes" hidden>●</span>
-    <div class="menu path-menu">
-      <button id="case-path" class="path"><span class="path-text"></span></button>
-      <div id="folder-menu" class="dropdown folders" role="dialog" aria-label="Choose the folder to save in"></div>
-    </div>
-  </div>
-  <div class="actions">
-    <div class="menu">
-      <button data-menu="new-menu">New ▾</button>
-      <div id="new-menu" class="dropdown">
-        <button data-action="new-empty">Empty case</button>
-        <div class="sep">PYPOWER built-in cases</div>
-        <div id="builtin-list"></div>
-      </div>
-    </div>
-    <div class="menu">
-      <button data-menu="open-menu" title="Open a .py, .json or .glm case, or a PSS/E .raw case (read only)">Open ▾</button>
-      <div id="open-menu" class="dropdown">
-        <button data-action="open" title="Choose a case file on this computer">Local file…</button>
-        <div class="sep">From URL</div>
-        <form id="open-url-form" class="url-form" title="Download a .py, .json, .glm or .raw case (the {{APP_NAME}} server downloads it)">
-          <input type="url" id="open-url" placeholder="https://…/case.glm" required spellcheck="false">
-          <button type="submit">Open</button>
-        </form>
-      </div>
-    </div>
-    <input type="file" id="file-input" accept=".py,.json,.glm,.raw" hidden>
-    <button data-action="save" id="save-btn" title="Save to the open file (Ctrl+S)">Save</button>
-    <div class="menu">
-      <button data-menu="save-menu">Save as ▾</button>
-      <div id="save-menu" class="dropdown">
-        <div class="sep">Download</div>
-        <button data-action="download" data-format="py">PYPOWER case (.py)</button>
-        <button data-action="download" data-format="json">PYPOWER JSON (.json)</button>
-        <button data-action="download" data-format="glm">GridLAB-D module pypower (.glm)</button>
-        <div class="sep">On the server machine</div>
-        <button data-action="save-as">Save to path…</button>
-      </div>
-    </div>
-    <span class="divider"></span>
-    <button data-action="undo" id="undo-btn" title="Undo (Ctrl+Z)">↶</button>
-    <button data-action="redo" id="redo-btn" title="Redo (Ctrl+Shift+Z)">↷</button>
-    <span class="divider"></span>
-    <div class="menu">
-      <button class="primary" data-menu="pf-menu" id="pf-btn" title="Run a power flow: choose the algorithm">Run PF <span class="caret">▾</span></button>
-      <div id="pf-menu" class="dropdown" role="menu"></div>
-    </div>
-    <div class="menu">
-      <span id="opf-wrap" class="btn-wrap"><button class="primary alt" data-menu="opf-menu" id="opf-btn">Run OPF <span class="caret">▾</span></button></span>
-      <div id="opf-menu" class="dropdown" role="menu"></div>
-    </div>
-    <span class="divider"></span>
-    <button data-action="exit" class="exit" title="Stop the {{APP_NAME}} server">Exit</button>
-  </div>
-</header>
-
-<nav class="tabs" id="tabs">
-  <button data-view="network">Network</button>
-  <button data-view="case" title="Case data tables">Case</button>
-  <button data-view="multistep" title="Time series of case values for multistep OPF">Multistep <span class="count" id="series-count"></span></button>
-  <button data-view="results">Results <span class="status-dot" id="result-dot"></span></button>
-  <button data-view="issues">Issues <span class="count issues" id="issue-count"></span><span class="status-dot" id="issue-dot"></span></button>
-  <button data-view="agent" title="Agent sessions that edit the case">Agent <span class="status-dot" id="agent-dot"></span></button>
-  <button data-view="settings" title="Settings: baseMVA and version, display precision, cvxopf solve options, agents">Settings</button>
-</nav>
-
+<!-- No top bar or tab bar: the Arras Energy page shows them (arras UIDESIGN.md) and
+     sends the tab to show, Undo/Redo, Save, and the solver to run through the
+     page protocol; this page exports its tabs, solvers, results, and issues. -->
 <main id="main">
   <section id="view-network" class="view">
     <div class="network-wrap">
@@ -184,23 +117,15 @@
     <div id="series-step" class="table-tools series-step" hidden></div>
     <div id="series-body" class="series-body"></div>
   </section>
-  <section id="view-results" class="view"></section>
-  <section id="view-issues" class="view"></section>
   <section id="view-settings" class="view">
     <div class="settings">
       <h2>Case settings</h2>
       <label><span>baseMVA</span> <input id="baseMVA" class="num" size="8" title="System MVA base (MVA)"> <span class="unit">MVA</span></label>
       <label><span>version</span> <input id="version" class="num" size="8" title="PYPOWER case format version"></label>
-      <h2>Display precision</h2>
-      <div id="precision-settings" class="settings-group"></div>
-      <h2>Data import</h2>
-      <div id="import-settings" class="settings-group"></div>
       <h2 id="cvxopf-title" hidden>CVXOPF solve options</h2>
       <div id="cvxopf-settings" class="settings-group" hidden></div>
       <h2 id="multistep-title" hidden>CVXOPF multistep options</h2>
       <div id="multistep-settings" class="settings-group" hidden></div>
-      <h2>Agents</h2>
-      <div id="agent-settings" class="settings-group"></div>
     </div>
   </section>
   <section id="view-agent" class="view">
@@ -220,7 +145,7 @@
 
 <div id="busy" class="busy" role="status" aria-live="polite"><div class="busy-bar"></div><span class="busy-text"><span class="busy-label">Loading…</span><button type="button" class="busy-stop" hidden title="Stop the solver (its process is ended; the case is not changed)">Stop</button></span></div>
 <div id="toast" class="toast" hidden></div>
-<dialog id="about" class="about" aria-labelledby="about-title"></dialog>
+<dialog id="ask-dialog" class="about ask-dialog"></dialog>
 <dialog id="panel-dialog" class="about panel-dialog" aria-labelledby="panel-title"></dialog>
 <dialog id="server-down" class="server-down" aria-labelledby="server-down-title"></dialog>
 <script src="/static/app.js"></script>

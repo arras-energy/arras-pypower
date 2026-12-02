@@ -1,5 +1,6 @@
 """Tests for `pypower.editor.server` (fast, no network)"""
 
+import re
 import importlib.util
 
 def test_index_and_meta(client):
@@ -35,33 +36,37 @@ def test_readme_funding():
     assert _readme_funding(text) == "Funded by X.\n\n## Detail\nmore"
     assert _readme_funding("# Usage\nrun\n") is None
 
-def test_index_has_about_dialog(client):
-    """The editor title is a button that opens the About dialog"""
+def test_index_embedded_page(client):
+    """No top bar or tab bar: the Arras Energy page has them, and the page exports its
+    tabs and solvers through the page protocol (arras UIDESIGN.md, decision 16.16)"""
     page = client.get("/").get_data(as_text=True)
-    assert 'id="brand"' in page and 'id="about"' in page
-    assert "showAbout" in client.get("/static/app.js").get_data(as_text=True)
+    for gone in ('class="topbar"','id="tabs"','id="about"','id="case-path"','id="view-results"','id="view-issues"',
+            'id="precision-settings"','id="agent-settings"'):
+        assert gone not in page,gone
+    for kept in ('id="view-network"','id="view-table"','id="view-series"','id="view-settings"','id="view-agent"','id="ask-dialog"'):
+        assert kept in page,kept
+    js = client.get("/static/app.js").get_data(as_text=True)
+    for name in ("function exportAll(","function onMessage(","function solversExport(","function resultsPayload(",
+            "function issuesPayload(","function stepsPlot(","out.plots =","postMessage("):
+        assert name in js,name
+    assert not re.search(r"[^.\w]confirm\(\s*[`\x27\x22]",js) # frames may not open confirm(): ask() instead
 
 def test_app_name_default(client):
-    """The page shows the name Arras PyPower, with "Arras" in the accent color"""
+    """The page is named Arras PyPower"""
     page = client.get("/").get_data(as_text=True)
     assert "{{" not in page
     assert '<title>Arras PyPower</title>' in page and '<meta name="app-name" content="Arras PyPower">' in page
-    assert '<span class="mark">Arras</span> PyPower</button>' in page and 'title="About Arras PyPower"' in page
     assert client.get("/api/meta").get_json()["app_name"] == "Arras PyPower"
 
 def test_app_name_changed(client,monkeypatch):
-    """branding.APP_NAME and APP_MARK change every name the page shows (issue #135)"""
+    """branding.APP_NAME changes every name the page shows (issue #135)"""
     from pypower.editor import _branding as branding # pylint: disable=import-outside-toplevel
     monkeypatch.setattr(branding,"APP_NAME","Grid <Edit>")
-    monkeypatch.setattr(branding,"APP_MARK","Grid")
     page = client.get("/").get_data(as_text=True)
     assert "Arras PyPower" not in page.replace("/static/","")
     assert '<title>Grid &lt;Edit&gt;</title>' in page
-    assert '<span class="mark">Grid</span> &lt;Edit&gt;</button>' in page
     meta = client.get("/api/meta").get_json()
     assert meta["app_name"] == "Grid <Edit>" and meta["about"]["copyright"]  # attribution unchanged
-    monkeypatch.setattr(branding,"APP_MARK","XY")  # not a prefix: no mark
-    assert 'aria-haspopup="dialog">Grid &lt;Edit&gt;</button>' in client.get("/").get_data(as_text=True)
 
 def test_vendored_plotly(client):
     """Plotly is served locally (decision #2) and not loaded by the page itself"""
@@ -409,13 +414,6 @@ def test_folder_moves_path_without_saving(tmp_path,post):
     assert not st["dirty"]
     status,st = post("/api/folder",{"path":str(tmp_path/"missing")})
     assert status == 400 and "not a folder" in st["error"]
-
-def test_index_has_folder_chooser(client):
-    """The top bar path opens the folder chooser"""
-    page = client.get("/").get_data(as_text=True)
-    assert 'id="case-path"' in page and 'id="folder-menu"' in page
-    js = client.get("/static/app.js").get_data(as_text=True)
-    assert "function toggleFolderMenu(" in js and "/api/folders" in js
 
 def test_toggle_load(post):
     """A load switched off keeps its values to restore; undo and edits keep that consistent (issue #99)"""

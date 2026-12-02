@@ -13,16 +13,44 @@ in `src/pypower/editor/README.md`; the editor's own license is
 
 `pypower.editor.EDITOR` is the `arras.editors` entry point `pypower`
 (`arras.editor.Editor`, `arras` decision 16.6), so the Arras Energy page
-starts it with `python -m pypower.editor serve FILE --no-browser --host
-HOST -p PORT --token TOKEN`. It also runs on its own:
+starts it with `python -m pypower.editor serve FILE --host HOST -p PORT
+--token TOKEN` and shows its page in a frame (`EDITOR.embeds`, `arras`
+decision 16.16). The page has no top bar or tab bar of its own: following
+`arras`'s `UIDESIGN.md`, it exports to the Arras Energy page
 
-    arras --edit case14.glm
-    python -m pypower.editor serve case14.glm
+  - its tabs *Network*, *Case*, and *Multistep*, shown between *Project*
+    and *Results*;
+
+  - its solvers *Run PF ▾* and *Run OPF ▾* (with *Multistep OPF* when
+    cvxopf is installed), shown in the top bar after the module dropdown;
+
+  - its state (unsaved changes, undo, redo), for the top bar's *Undo* and
+    *Redo*;
+
+  - its results (cards, *Apply solution to case*, the multistep step
+    chooser, bus, generator, branch, DC line, storage, area, and step
+    tables, the solver log, and the conversion report of the file it
+    read) and its issues (the last solve's messages with their detail, and
+    the case issues), shown on the Arras Energy page's *Results* and
+    *Issues*;
+
+  - its settings section (case settings, cvxopf solve and multistep
+    options), shown on *Settings* above the standard settings, its agent
+    page (*Agent*), and the display precision keys it uses.
+
+It follows the commands of the Arras Energy page: show a tab, undo, redo,
+save (*Save* on the Project tab, which asks before saving over a GLM file
+with macros), solve, apply the solution, choose a step, open the table row
+of an issue, and the standard settings (display precision, missing values
+on import, agent and API key source). *New*, *Open*, *Save as*, the
+projects folder, and *Exit* are the Arras Energy page's; the editor does
+not open on its own (`arras --edit FILE` and opening `serve` in a browser
+were removed: the page then only says where it opens).
 
 Syntax
 ------
 
-    python -m pypower.editor serve [FILE] [-g CSV] [-p PORT] [--host HOST] [--no-browser] [--token TOKEN] [-d] [-v] [-w]
+    python -m pypower.editor serve FILE --token TOKEN [-g CSV] [-p PORT] [--host HOST] [-d] [-v] [-w]
     python -m pypower.editor convert INPUT OUTPUT [-g CSV] [-d] [-v] [-w]
     python -m pypower.editor check FILE [-d] [-v] [-w]
     python -m pypower.editor --version
@@ -30,7 +58,8 @@ Syntax
 Positional arguments
 --------------------
 
-  - `serve`: start the editor web server and open it in a browser
+  - `serve`: start the editor web server (the command the Arras Energy page
+    runs; it opens no browser)
 
   - `convert`: convert a case between `.py`, `.json`, and `.glm`, or from a
     PSS/E `.raw` case (read only) to one of them
@@ -55,15 +84,12 @@ Optional arguments
 
   - `--host HOST`: interface to listen on (default `127.0.0.1`)
 
-  - `--no-browser`: do not open a browser window
-
   - `--token TOKEN`: session token the editor URL must carry (letters,
-    digits, `-`, `_`, `.`); default a new random token each time the server
-    starts. `serve` prints and opens `http://localhost:PORT/?token=TOKEN`;
-    the browser then keeps the token in a cookie, and requests without it
-    are refused, so other users and programs that can reach the port cannot
-    use the editor. Give a fixed token to restart a server without
-    reopening the page (the page's **Restart server** command does)
+    digits, `-`, `_`, `.`; required by `serve`, which the Arras Energy page
+    starts with a new token). `serve` prints
+    `http://localhost:PORT/?token=TOKEN`; the browser then keeps the token
+    in a cookie, and requests without it are refused, so other users and
+    programs that can reach the port cannot use the editor
 
   - `-v|--verbose`: enable `INFO:` messages on stderr (files loaded and
     saved, and with `serve` each HTTP request; request lines are shown
@@ -144,30 +170,19 @@ case through the same checked, undoable edits as the browser, optionally
 using web data or local files. Sessions can also read the multistep time
 series, the last solution (from the page or the session, each multistep
 step included) and the Issues tab's case issues and solver messages, and
-run a multistep OPF. The agent is chosen in the *Settings* tab
-(*Agents*); the only one is Claude (`pypower.editor.claude`), which needs an
-Anthropic API key: the server default (`ANTHROPIC_API_KEY` or
-`~/.anthropic`), or a key or a key file on the server machine given in the
-*Settings* tab.
+run a multistep OPF. The agent is chosen on the Arras Energy page's
+*Settings* tab (*Agents*); the only one is Claude (`pypower.editor.claude`),
+which needs an Anthropic API key: the server default (`ANTHROPIC_API_KEY` or
+`~/.anthropic`), or a key or a key file on the server machine given there.
 
-*Open ▾* opens a case file chosen on the browser's computer (*Local file…*)
-or downloaded from an `http`/`https` URL typed in the menu (*From URL*). The
-Arras PyPower server downloads the URL (`pypower.editor.server.download_case`, at most
-`pypower.editor.server.DOWNLOAD_LIMIT` bytes), so the server machine needs network
-access to that host. A GitHub file page link (`.../blob/...`) is changed
-to its raw file link, and other web pages are refused. The extension of the URL path selects the format, and
-`.py` cases are parsed, never executed. Neither kind has a file path until
-it is saved with *Save as*, or a folder is chosen in the top bar.
+The case is the active model of an Arras Energy project, which the Arras
+Energy page chooses (its Project tab creates, opens, saves, and copies
+projects). The server still has the routes that opened other cases
+(`POST /api/open` with a file or a URL, `POST /api/new` with a built-in
+case, `POST /api/folder`), which the page no longer uses.
 
-The top bar shows the folder of the open file (the full path is its
-tooltip). Clicking it opens a folder chooser that browses folders on the
-server machine (`POST /api/folders`, `pypower.editor.server.list_folder`); *Use
-this folder* moves the file path into the chosen folder (`POST
-/api/folder`) without writing anything, keeping the file name (or the case
-name with `.glm` when there is no path). *Save* then writes it there.
-
-The page takes optional URL parameters, so another tool can open it ready to
-show (pptools `pprun` does): `?solve=pf` or `?solve=opf` runs that solver
+The page takes optional URL parameters (with `embed`), so another tool can
+open it ready to show (pptools `pprun` does): `?solve=pf` or `?solve=opf` runs that solver
 when the page loads (`&algorithm=NAME` picks a PF algorithm or OPF solver as
 in `POST /api/solve`, else the default), and `?view=NAME` opens the tab
 `NAME` (`network`, `case`, `multistep`, `results`, `issues`, `agent`,
@@ -316,6 +331,10 @@ What is not promised
     them while they are shown). Multipliers are given
     only by the PYPOWER OPF solvers, as PYPOWER computes them.
 
+  - The Arras Energy page's *Results* shows the tables of a multistep
+    solution's steps but not ppedit's plot of them (Plotly stays in this
+    page, for the *Multistep* tab's series plot).
+
   - Solver messages (`messages` of a solution, listed on the Issues tab)
     report what the solver reports and what Arras PyPower changed to solve the
     case; they are not a diagnosis of why a solve failed. The `detail` of a
@@ -390,9 +409,13 @@ class PypowerEditor(Editor):
     """The classes the editor writes (`pypower.editor.case.GLM_OWNS`); saving a
     GLM model keeps the objects of the others (`arras` decision 16.13)"""
 
+    embeds = True
+    """The page runs inside the Arras Energy page and exports its tabs,
+    solvers, results, and issues (`arras` decision 16.16)"""
+
     def command(self,path:str,host:str,port:int,token:str) -> list[str]:
-        """`python -m pypower.editor serve PATH --no-browser --host HOST -p PORT --token TOKEN`"""
-        return [sys.executable,"-m","pypower.editor","serve",path,"--no-browser",
+        """`python -m pypower.editor serve PATH --host HOST -p PORT --token TOKEN`"""
+        return [sys.executable,"-m","pypower.editor","serve",path,
             "--host",host,"-p",str(port),"--token",token]
 
     def opens(self,path:str) -> bool:

@@ -36,7 +36,7 @@ Changes made to the ppedit files, and only these:
    docstrings say Arras PyPower where ppedit said `ppedit`
    (`_branding.APP_NAME = "Arras PyPower"`, `APP_MARK = "Arras"`); the
    commands are `python -m pypower.editor serve|convert|check` (new
-   `__main__.py`) or `arras --edit FILE`; browser storage keys are
+   `__main__.py`); browser storage keys are
    `arras-pypower.*`; the Claude model variable is
    `ARRAS_PYPOWER_CLAUDE_MODEL`.
 5. About dialog: `server.about()` names ppedit as the work the editor is
@@ -64,6 +64,36 @@ Changes made to the ppedit files, and only these:
    (`PypowerEditor`, the `arras.editor.Editor` of the module), and the
    package's classes imported on first use, so that loading the entry
    point does not import the server.
+10. The page runs inside the Arras Energy page (`arras` `UIDESIGN.md`,
+    decisions 16.14 to 16.21; `EDITOR.embeds`): `static/index.html` has no
+    top bar, tab bar, About dialog, Results, or Issues views, and its
+    Settings view keeps only the case settings and the cvxopf options.
+    `static/app.js` exports its tabs (Network, Case, Multistep), its
+    solvers (Run PF ▾, Run OPF ▾ with Multistep OPF), its display
+    precision keys, state, results, and issues to the Arras Energy page
+    with `window.postMessage()` (`exportAll()`, `resultsPayload()`,
+    `issuesPayload()`, `solversExport()`), and follows its commands
+    (`onMessage()`: show, undo, redo, save, solve, settings, action, step,
+    goto). Display precision, missing values on import, and the agent
+    settings come from the Arras Energy page (`applySettings()`). New,
+    Open (file and URL), Save as, Download, the folder chooser, Exit, and
+    the server-restart command are gone (the Arras Energy page's Project
+    tab and projects folder replace them), as is the conversion report
+    view (the report is a note on Results). The Results steps plot is
+    exported as the Plot view of the Steps table (`stepsPlot()`, the
+    results' `plots`, `arras` decision 16.19), which the Arras Energy page
+    draws with its own Plotly; a click on a point chooses that step. The
+    page's confirmations use its own dialog (`ask()`), because browsers
+    may refuse `confirm()` in a frame of another origin; a save that the
+    server wants confirmed is answered with `confirm` and `retry`, so the
+    Arras Energy page asks. Opened on its own, the page says that it
+    opens in the Arras Energy page. `cli.py`'s `serve` needs `--token`,
+    never opens a browser, and `--no-browser` is accepted and ignored;
+    `EDITOR.command()` no longer passes it. The server's routes are
+    unchanged. The page asks before it unloads whenever it is not
+    exiting (not only with unsaved changes), so that closing the Arras
+    Energy page's window asks even when the user interacted only with
+    this frame, which some browsers require of the document that asks.
 
 Kept as in ppedit: the API, the `X-PPEdit` request header, the session
 cookie name, the tests (with their names and the branding changes), and

@@ -21,8 +21,9 @@ a model loads the module (`arras` decision 6.17).
 - Docs site: https://arras-energy.github.io/arras-pypower (pdoc from docstrings)
 - Maintainer: David P. Chassin
 - No console script; the `arras` command runs models that use the module, and
-  `arras --edit` opens the module's model editor, Arras PyPower
-  (`pypower.editor`, `python -m pypower.editor`).
+  `arras --edit` shows the module's model editor, Arras PyPower
+  (`pypower.editor`), inside the Arras Energy page; `python -m
+  pypower.editor serve` is only the command that page runs.
 
 ## Where things are
 
@@ -78,7 +79,12 @@ built-in cases are `src/pypower/editor/cases/`. `pypower.editor`'s
 `__init__.py` must not import the server or the case module at import
 time: `arras.editor.editors()` loads the entry point to list editors
 (`arras` decision 16.6; `test_editor_arras.py` checks it). Record every
-change from ppedit in the editor's `README.md`.
+change from ppedit in the editor's `README.md`. The page has no top bar or
+tab bar: it runs in a frame of the Arras Energy page and talks to it with
+the page protocol (`arras.editor` docs, `arras` decision 16.16): exported
+tabs, solvers, units, state, results, and issues go out through
+`exportAll()` in `static/app.js`, commands come in through `onMessage()`.
+Use `ask()`, not `confirm()`, in the page.
 
 ## Build, test, docs
 

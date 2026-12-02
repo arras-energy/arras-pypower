@@ -23,7 +23,7 @@
 html, body { height: 100%; margin: 0; }
 body {
   font: 13px/1.4 var(--sans); color: var(--ink); background: var(--bg);
-  display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: minmax(0,1fr); overflow: hidden;
+  display: grid; grid-template-rows: minmax(0,1fr); grid-template-columns: minmax(0,1fr); overflow: hidden;
 }
 button, select, input { font: inherit; color: inherit; }
 button {
@@ -41,51 +41,8 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.primary.alt { background: var(--accent-2); border-color: var(--accent-2); }
 button.danger:hover:not(:disabled) { border-color: var(--err); color: var(--err); }
 
-/* top bar */
-.topbar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 14px;
-  background: var(--bar); color: var(--bar-ink);
-}
-.topbar button, .topbar select {
-  background: #26312e; border-color: #3a4642; color: var(--bar-ink);
-}
-.topbar button.primary { background: var(--accent); border-color: #2e8a73; }
-.topbar button.primary.alt { background: var(--accent-2); border-color: #a87022; }
-.topbar button.brand { /* click for the About dialog (#about) */
-  font-weight: 700; font-size: 15px; letter-spacing: .3px; color: var(--bar-ink);
-  background: none; border-color: transparent; padding: 1px 4px;
-}
-.topbar button.brand:hover { border-color: #3a4642; }
-.brand .mark { background: var(--bar-ink); color: var(--bar); padding: 1px 4px; border-radius: 3px; margin-right: 1px; }
-.docinfo { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-.name-input {
-  background: transparent; border: 1px solid transparent; color: var(--bar-ink);
-  font-weight: 600; font-size: 14px; padding: 2px 6px; border-radius: 4px; width: 14ch;
-}
-.name-input:hover, .name-input:focus { border-color: #3a4642; outline: none; }
-.dirty { color: #e3a33b; font-size: 11px; }
-.path-menu { margin-left: auto; min-width: 0; }
-.topbar button.path { /* the open file's folder; click to choose another (#folder-menu) */
-  display: block; max-width: 100%; min-width: 0; overflow: hidden;
-  background: none; border-color: transparent; padding: 2px 6px;
-}
-.topbar button.path:hover { border-color: #3a4642; }
-.path-text {
-  display: block; color: #9aa6a1; font-family: var(--mono); font-size: 11px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
-  direction: rtl; /* ellipsis on the left so the last folder stays visible; app.js adds LRMs to keep the path in order */
-}
-.dropdown.folders { min-width: 320px; max-width: min(560px, 90vw); }
-.dropdown.folders .cwd { font-family: var(--mono); font-size: 11px; padding: 2px 10px 6px; word-break: break-all; }
-.dropdown.folders .list { max-height: 45vh; overflow: auto; border-block: 1px solid var(--line); margin: 2px 0; }
-.dropdown.folders .list button { font-family: var(--mono); font-size: 12px; }
-.dropdown.folders .list .file { color: var(--muted); font-family: var(--mono); font-size: 12px; padding: 3px 10px; }
-.dropdown.folders .foot { display: flex; align-items: center; gap: 6px; padding: 6px; }
-.dropdown.folders .foot .note { flex: 1; padding: 0 4px; max-width: none; }
-.dropdown.folders .foot button { width: auto; flex: none; border: 1px solid var(--accent); border-radius: 4px; }
-.dropdown.folders .foot button:hover { background: var(--accent); color: var(--accent-ink); }
+/* no top bar or tab bar: the Arras Energy page has them (arras UIDESIGN.md) */
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; margin-left: auto; }
-.divider { width: 1px; height: 20px; background: #3a4642; margin: 0 4px; }
 .menu { position: relative; }
 .dropdown {
   display: none; position: absolute; right: 0; top: calc(100% + 4px); z-index: 30;
@@ -101,17 +58,6 @@ button.danger:hover:not(:disabled) { border-color: var(--err); color: var(--err)
 .dropdown .url-form button { width: auto; flex: none; border: 1px solid var(--line-strong); border-radius: 4px; }
 .dropdown .sep { font-size: 11px; color: var(--muted); padding: 6px 10px 2px; text-transform: uppercase; letter-spacing: .5px; }
 
-/* tabs */
-.tabs {
-  display: flex; align-items: flex-end; gap: 2px; padding: 0 14px;
-  background: var(--panel); border-bottom: 1px solid var(--line);
-}
-.tabs > button {
-  border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
-  padding: 9px 12px 8px; color: var(--muted); font-weight: 500;
-}
-.tabs > button.active { color: var(--ink); border-bottom-color: var(--accent); }
-.tabs > button:hover { color: var(--ink); }
 .count { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 2px; }
 .count.issues.has-err { color: var(--err); font-weight: 700; }
 .count.issues.has-warn { color: var(--warn); font-weight: 700; }
@@ -447,8 +393,8 @@ details summary { cursor: pointer; color: var(--muted); margin: 14px 0 6px; }
 }
 @keyframes busy-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 .busy-text {
-  /* at the right edge of the tab bar, clear of the tabs (busyRefresh sets top to the bar's middle) */
-  position: absolute; top: 63px; right: 14px; transform: translateY(-50%);
+  /* at the top right of the page (the Arras Energy page has the tab bar) */
+  position: absolute; top: 8px; right: 14px; max-width: 60vw;
   background: var(--ink); color: #fff; padding: 4px 12px; border-radius: 12px;
   font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.2); white-space: nowrap;
 }
@@ -465,7 +411,6 @@ details summary { cursor: pointer; color: var(--muted); margin: 14px 0 6px; }
 body.busy, body.busy * { cursor: progress !important; }
 @media (prefers-reduced-motion: reduce) { .busy-bar::before { animation-duration: 4s; } }
 
-.topbar button.exit:hover { background: #8a2e2e; border-color: #a33a3a; }
 .stopped { max-width: 32em; margin: 20vh auto; text-align: center; color: #44514d; }
 .stopped h1 { font-size: 1.4em; color: #1f6f5c; }
 
@@ -574,3 +519,11 @@ dialog.panel-dialog { width: 520px; }
 .panel-dialog .panel-row input[type="checkbox"] { justify-self: start; }
 .panel-dialog .panel-row select, .panel-dialog .panel-row input.text { width: 100%; min-width: 0; box-sizing: border-box; }
 .panel-dialog .panel-row input.num { justify-self: start; width: 10em; }
+
+/* the module settings section: its own height, which the page reports to the
+   Arras Energy page (reportSettingsHeight) so that its frame fits it */
+#view-settings.view.active { height: auto; }
+#view-settings .settings { flex: none; overflow: visible; }
+dialog.ask-dialog { max-width: 460px; }
+dialog.ask-dialog p { white-space: pre-line; margin: 0 0 12px; }
+dialog.ask-dialog .close-row { gap: 8px; }
