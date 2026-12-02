@@ -4127,7 +4127,12 @@ async function init() {
     const inField = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
     if (mod && e.key.toLowerCase() === "z" && !inField) { e.preventDefault(); act(e.shiftKey ? "/api/redo" : "/api/undo").catch(() => {}); }
   });
-  window.addEventListener("beforeunload", e => { if (S.state && S.state.dirty && !S.exited) { e.preventDefault(); e.returnValue = ""; } });
+  // Closing the Arras Energy page's window asks first (arras decision 16.22). Browsers
+  // let a document ask only after the user interacted with it, and some count
+  // interaction only in the document clicked, which is often this frame; so
+  // this page asks too, always (the Arras Energy page removes its frames
+  // without unloading them, and a reload after a server restart sets S.exited).
+  window.addEventListener("beforeunload", e => { if (!S.exited) { e.preventDefault(); e.returnValue = ""; } });
   window.addEventListener("resize", () => { if (S.view === "network") renderNetwork(); });
   $("#claude-local").addEventListener("change", e => { $("#claude-root").disabled = !e.target.checked; });
   setupNetworkEvents();

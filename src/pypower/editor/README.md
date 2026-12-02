@@ -90,7 +90,10 @@ Changes made to the ppedit files, and only these:
     opens in the Arras Energy page. `cli.py`'s `serve` needs `--token`,
     never opens a browser, and `--no-browser` is accepted and ignored;
     `EDITOR.command()` no longer passes it. The server's routes are
-    unchanged.
+    unchanged. The page asks before it unloads whenever it is not
+    exiting (not only with unsaved changes), so that closing the Arras
+    Energy page's window asks even when the user interacted only with
+    this frame, which some browsers require of the document that asks.
 
 Kept as in ppedit: the API, the `X-PPEdit` request header, the session
 cookie name, the tests (with their names and the branding changes), and
