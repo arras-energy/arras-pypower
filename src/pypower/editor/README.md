@@ -89,7 +89,9 @@ Changes made to the ppedit files, and only these:
     Arras Energy page asks. Opened on its own, the page says that it
     opens in the Arras Energy page. `cli.py`'s `serve` needs `--token`,
     never opens a browser, and `--no-browser` is accepted and ignored;
-    `EDITOR.command()` no longer passes it. The server's routes are
+    `EDITOR.command()` no longer passes it, and passes the token as one
+    `--token=TOKEN` argument, so that a token that starts with `-` is not
+    read as an option. The server's routes are
     unchanged. The page asks before it unloads whenever it is not
     exiting (not only with unsaved changes), so that closing the Arras
     Energy page's window asks even when the user interacted only with

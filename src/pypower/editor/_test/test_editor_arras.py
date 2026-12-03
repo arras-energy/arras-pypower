@@ -30,8 +30,17 @@ def test_entry_point_is_light():
 def test_command():
     cmd = EDITOR.command("/tmp/case.glm","127.0.0.1",8123,"tok")
     assert cmd == [sys.executable,"-m","pypower.editor","serve","/tmp/case.glm",
-        "--host","127.0.0.1","-p","8123","--token","tok"]
+        "--host","127.0.0.1","-p","8123","--token=tok"]
     assert EDITOR.url("localhost",8123,"tok") == "http://localhost:8123/?token=tok"
+
+def test_command_token_dash(tmp_path,capsys):
+    """A token that starts with '-' is parsed as the token (secrets.token_urlsafe()
+    makes one about once in 64); `check` in place of `serve` starts no server"""
+    from pypower.editor import cli # pylint: disable=import-outside-toplevel
+    args = EDITOR.command(str(tmp_path/"none.glm"),"127.0.0.1",8123,"-abc_DEF")[3:]
+    assert args[0] == "serve" and args[-1] == "--token=-abc_DEF"
+    cli.main(["check"]+args[1:]) # argparse exits (SystemExit 2) when it reads the token as an option
+    assert "expected one argument" not in capsys.readouterr().err
 
 def test_embeds():
     """The page runs inside the Arras Energy page (arras decision 16.16)"""

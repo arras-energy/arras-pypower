@@ -414,9 +414,13 @@ class PypowerEditor(Editor):
     solvers, results, and issues (`arras` decision 16.16)"""
 
     def command(self,path:str,host:str,port:int,token:str) -> list[str]:
-        """`python -m pypower.editor serve PATH --host HOST -p PORT --token TOKEN`"""
+        """`python -m pypower.editor serve PATH --host HOST -p PORT --token=TOKEN`
+
+        The token is passed as one `--token=TOKEN` argument, because a
+        token that starts with `-` (`secrets.token_urlsafe()` makes one
+        about once in 64) would be read by argparse as another option"""
         return [sys.executable,"-m","pypower.editor","serve",path,
-            "--host",host,"-p",str(port),"--token",token]
+            "--host",host,"-p",str(port),f"--token={token}"]
 
     def opens(self,path:str) -> bool:
         """Refuse gridlabd JSON models (a `modules` section); PYPOWER JSON cases open"""
