@@ -110,9 +110,10 @@ weekly, because `arras` `main` changes without a push here.
 
 ## Known rough edges (don't "fix" silently; mention or ask)
 
-- Module initialization runs at the first pypower object's
-  initialization (11.3) until `arras` has `preinit`/`postinit` module
-  events (arras-energy/arras#57); the change here is tracked in #1.
+- Module initialization is the `preinit` module solver (11.3), so the
+  package needs an `arras` with the `preinit` event
+  (arras-energy/arras#129); `arras` `main` has it, and with an older
+  installed `arras` loading the module fails (`ModuleError`).
 - The ported autotests load `module assert;` and `module tape;`, so the
   tests need `arras-assert` and `arras-tape` (decision 1.3).
 - The autotests are changed for `arras` (IANA zones, global units, no

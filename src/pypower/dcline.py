@@ -82,7 +82,6 @@ from typing import Any
 from ._base import PypowerClass, prop, keywords, msg
 from ._common import (TS_NEVER, MODULE, fdiv, global_value, isa, ref, get_double, get_complex, get_int,
     set_double, set_complex, set_int, notation)
-from ._module import ensure_init
 
 DS_OUT, DS_IN = 0, 1
 CP_FROM, CP_TO = 0, 1
@@ -125,8 +124,6 @@ class Dcline(PypowerClass):
     def init(cls, model:Any, name:str, t:int) -> bool|int: # pylint: disable=unused-argument
         """`dcline::init()`"""
         # pylint: disable=too-many-return-statements,too-many-locals
-        if not ensure_init(model):
-            return False
         out = msg(model, name)
         buses = {}
         for end in ("from", "to"):

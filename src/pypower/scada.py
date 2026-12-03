@@ -42,7 +42,6 @@ from typing import Any
 
 from ._base import PypowerClass, prop, msg
 from ._common import TS_NEVER, object_state, module_state, get_int, get_text, from_string
-from ._module import ensure_init
 
 def _point(model:Any, text:str) -> tuple[str,str]|None:
     """`(object, property)` of a point `OBJECT.PROPERTY`, or `None` when
@@ -75,8 +74,6 @@ class Scada(PypowerClass):
     @classmethod
     def init(cls, model:Any, name:str, t:int) -> bool: # pylint: disable=unused-argument
         """`scada::init()`"""
-        if not ensure_init(model):
-            return False
         state = cls.state(model, name)
         state["points"] = [x for x in get_text(model, name, "point").split(",") if x]
         py_globals = module_state(model).py_globals

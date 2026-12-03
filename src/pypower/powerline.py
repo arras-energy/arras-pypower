@@ -60,7 +60,6 @@ from typing import Any
 
 from ._base import PypowerClass, prop, keywords, msg
 from ._common import TS_NEVER, object_state, isa, parent_of, get_double, get_complex, get_int, set_double, set_int
-from ._module import ensure_init
 from .branch import Branch, BS_IN, BS_OUT
 
 PLS_OUT, PLS_IN = 0, 1
@@ -95,8 +94,6 @@ class Powerline(PypowerClass):
     def init(cls, model:Any, name:str, t:int) -> bool: # pylint: disable=unused-argument
         """`powerline::init()`"""
         # pylint: disable=too-many-return-statements
-        if not ensure_init(model):
-            return False
         out = msg(model, name)
         state = cls.state(model, name)
         parent = parent_of(model, name)

@@ -45,7 +45,6 @@ from typing import Any
 
 from ._base import PypowerClass, prop, keywords, msg
 from ._common import TS_NEVER, TS_INVALID, object_state, isa, parent_of, get_double, get_int, get_text, set_int
-from ._module import ensure_init
 from . import _controller
 from .branch import BS_IN, BS_OUT
 from .load import clock
@@ -72,8 +71,6 @@ class Relay(PypowerClass):
     @classmethod
     def init(cls, model:Any, name:str, t:int) -> bool: # pylint: disable=unused-argument
         """`relay::init()`"""
-        if not ensure_init(model):
-            return False
         out = msg(model, name)
         state = cls.state(model, name)
         parent = parent_of(model, name)

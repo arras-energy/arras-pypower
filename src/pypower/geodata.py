@@ -60,7 +60,6 @@ from typing import Any
 from ._base import PypowerClass, prop, msg
 from ._common import (TS_NEVER, MODULE, object_state, get_double, get_complex, get_text, set_double,
     set_complex, isa, notation)
-from ._module import ensure_init
 from ._weather import parse_time
 
 GEOCODE_DIGITS = "0123456789bcdefghjkmnpqrstuvwxyz"
@@ -109,8 +108,6 @@ class Geodata(PypowerClass):
     def init(cls, model:Any, name:str, t:int) -> bool: # pylint: disable=unused-argument
         """`geodata::init()`"""
         # pylint: disable=too-many-return-statements,too-many-branches
-        if not ensure_init(model):
-            return False
         out = msg(model, name)
         file = get_text(model, name, "file")
         if not cls._load(model, name, file):

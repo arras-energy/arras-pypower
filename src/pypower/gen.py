@@ -87,7 +87,6 @@ from typing import Any
 from ._base import PypowerClass, prop, keywords, msg
 from ._common import (TS_NEVER, MODULE, object_state, global_value, isa, parent_of, get_double,
     get_int, set_double, set_int)
-from ._module import ensure_init
 
 GS_OUTOFSERVICE, GS_INSERVICE = 0, 1
 
@@ -137,8 +136,6 @@ class Gen(PypowerClass):
     @classmethod
     def init(cls, model:Any, name:str, t:int) -> bool|int: # pylint: disable=unused-argument
         """`gen::init()`"""
-        if not ensure_init(model):
-            return False
         out = msg(model, name)
         cls.state(model, name)
         parent = parent_of(model, name)
