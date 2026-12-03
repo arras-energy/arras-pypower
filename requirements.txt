@@ -1,12 +1,12 @@
 # The Arras Energy GridLAB-D engine: the pypower module uses its model,
-# classes, modules, units, runner, exceptions, and exit codes, the private
-# helpers arras._core and arras._values, and the PYPOWER solver vendored as
-# arras._pypower (arras decisions 1.16, 1.18, 1.19)
+# classes, modules, units, runner, exceptions, and exit codes, and the private
+# helpers arras._core and arras._values (arras decisions 1.16, 1.18)
 arras @ git+https://github.com/arras-energy/arras
-# also a dependency of arras (for arras._pypower); pypower uses it directly
+# the PYPOWER solver vendored as pypower._pypower (decision 11.2); pypower
+# also uses numpy directly
 numpy
+scipy
 # the model editor (pypower.editor, from eudoxys/ppedit): Flask also comes with
 # arras (arras --edit); pandas reads and writes the tables the editor imports and exports
 flask
 pandas
-scipy

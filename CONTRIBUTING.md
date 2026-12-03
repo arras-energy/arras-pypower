@@ -92,12 +92,15 @@ taking it.
    moves values, re-run `python src/pypower/_validate/validate_reference.py`
    and update the results in `src/pypower/_validate/README.md`.
 8. The property value helpers (`get_double()`, `set_complex()`, ...) are
-   `arras._values` and the PYPOWER solver is `arras._pypower`, both in
-   `arras`, because `arras`'s `powerflow`, `generators`, `commercial`, and
-   `residential` packages use them too (DESIGN.md 1.2); a change to them
-   is made in `arras`. The `arras` package `powerflow` reads `pypower`
-   `load` objects by class name and properties (`substation` parents);
-   don't rename `load` properties without a matching change in `arras`.
+   `arras._values`, in `arras`, because the `powerflow`, `generators`,
+   `commercial`, and `residential` packages use them too (DESIGN.md 1.2);
+   a change to them is made in `arras`. The PYPOWER solver is vendored
+   here as `pypower._pypower` and `arras-powerflow` imports it (DESIGN.md
+   1.10): change it only as `src/pypower/_pypower/README.md` says, and
+   check the change against the `arras-powerflow` tests. The `powerflow`
+   package reads `pypower` `load` objects by class name and properties
+   (`substation` parents); don't rename `load` properties without a
+   matching change in `arras-powerflow`.
 9. A change that needs a change in `arras` goes to
    [arras-energy/arras](https://github.com/arras-energy/arras) first.
 

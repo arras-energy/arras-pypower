@@ -323,7 +323,7 @@ def test_solve_messages_failure(monkeypatch):
     """A solver exception is an error message; Python warnings are listed once each"""
     import warnings # pylint: disable=import-outside-toplevel
     import importlib # pylint: disable=import-outside-toplevel
-    runpf_module = importlib.import_module("arras._pypower.runpf")
+    runpf_module = importlib.import_module("pypower._pypower.runpf")
     def broken(*_):
         for _ in range(3):
             warnings.warn("divide by zero",RuntimeWarning)

@@ -17,7 +17,8 @@ adds, moves, or deletes a file.
 
 - Change a class's properties or behavior: the class module (`src/pypower/<class>.py`), its docstring; tests in `src/pypower/_test/test_pypower_classes.py`, registration in `test_pypower_module.py`
 - Change the data exchange with PYPOWER or the module solvers: `src/pypower/_module.py` (decision 11.4); the PYPOWER call: `src/pypower/solver.py`
-- Change PYPOWER itself or the value helpers (`get_double()`, `set_complex()`, ...): in `arras-energy/arras` (`src/arras/_pypower/`, `src/arras/_values.py`; decisions 1.1, 1.2)
+- Change PYPOWER itself: `src/pypower/_pypower/` (record the change in its `README.md`; check it against the `arras-powerflow` tests too; decisions 1.10, 11.2); tests in `src/pypower/_test/test_pypower_dcline.py` and through the solver
+- Change the value helpers (`get_double()`, `set_complex()`, ...): in `arras-energy/arras` (`src/arras/_values.py`; decisions 1.1, 1.2)
 - Change controllers: `src/pypower/_controller.py`, `src/pypower/scada.py`; tests in `src/pypower/_test/test_pypower_controllers.py`
 - Change weather files: `src/pypower/_weather.py`, `src/pypower/weather.py`
 - Change `load` properties that `arras`'s `powerflow.substation` uses (`Vn`, `V`, `I`, `Z`, `P`): also change `arras` (decision 1.2)
@@ -48,12 +49,15 @@ adds, moves, or deletes a file.
 | `src/pypower/shunt.py` | `Shunt`: class `shunt` | tested by `_test/test_pypower_classes.py` |
 | `src/pypower/transformer.py` | `Transformer`: class `transformer` | tested by `_test/test_pypower_classes.py` |
 | `src/pypower/weather.py` | `Weather`: class `weather` | tested by `_test/test_pypower_classes.py` |
-| `src/pypower/solver.py` | `solver()`: the PYPOWER call, saved cases | uses `arras._pypower`; tested by `_test/test_pypower_module.py` |
+| `src/pypower/solver.py` | `solver()`: the PYPOWER call, saved cases | uses `pypower._pypower`; tested by `_test/test_pypower_module.py` |
 | `src/pypower/_module.py` | module state, solvers, data exchange | private; tested through every test |
 | `src/pypower/_controller.py` | object controllers | private; tested by `_test/test_pypower_controllers.py` |
 | `src/pypower/_weather.py` | weather files of buses and weather objects | private |
 | `src/pypower/_common.py` | messages, state, flags; value helpers from `arras._values` | private |
 | `src/pypower/_base.py` | `PypowerClass`: registration | private |
+| `src/pypower/_pypower/README.md` | source, license, and changes of the vendored PYPOWER 5.1.16 | read before changing the solver |
+| `src/pypower/_pypower/LICENSE` | PYPOWER's BSD license | |
+| `src/pypower/_pypower/*.py` | PYPOWER 5.1.16, vendored (decisions 1.10, 11.2); also imported by `arras-powerflow` | private; don't read; don't edit except as its README says; not in coverage; DC line modules tested by `_test/test_pypower_dcline.py` |
 
 ## Tests and validation
 
@@ -90,7 +94,7 @@ adds, moves, or deletes a file.
 | `src/pypower/editor/cli.py` | `main()`: serve, convert, check | tested by `_test/test_editor_cli.py` |
 | `src/pypower/editor/claude.py` | Agent tab sessions (Anthropic Messages API) | tested by `_test/test_editor_claude.py` (fake client) |
 | `src/pypower/editor/_branding.py` | `APP_NAME = "Arras PyPower"`, `APP_MARK` | private |
-| `src/pypower/editor/_cvxopf.py`, `src/pypower/editor/_dcline.py`, `src/pypower/editor/_psse.py`, `src/pypower/editor/_solveproc.py`, `src/pypower/editor/_tableio.py` | cvxopf solvers, DC line model (uses `arras._pypower.toggle_dcline`), PSS/E input, background solves, table import/export | private; tested by `_test/test_editor_<name>.py` |
+| `src/pypower/editor/_cvxopf.py`, `src/pypower/editor/_dcline.py`, `src/pypower/editor/_psse.py`, `src/pypower/editor/_solveproc.py`, `src/pypower/editor/_tableio.py` | cvxopf solvers, DC line model (uses `pypower._pypower.toggle_dcline`), PSS/E input, background solves, table import/export | private; tested by `_test/test_editor_<name>.py` |
 | `src/pypower/editor/static/index.html`, `src/pypower/editor/static/app.js`, `src/pypower/editor/static/style.css` | the editor page, shown in a frame of the Arras Energy page (decision 1.8b) | `app.js` 4150 lines; read by section; the page protocol is in its "page protocol" section |
 | `src/pypower/editor/static/vendor/plotly-basic.min.js`, `src/pypower/editor/static/vendor/plotly-LICENSE.txt` | vendored Plotly (ppedit decision #2) | 1 MB minified; don't read |
 | `src/pypower/editor/cases/case*.py` | PYPOWER 5.1.16 built-in cases | unchanged from the sdist; `case300.py` 120 kB |
@@ -116,7 +120,7 @@ adds, moves, or deletes a file.
 | `CONTRIBUTING.md` | contributor guide | approved-issue rule |
 | `TODO.md` | roadmap | |
 | `pyproject.toml` | packaging, entry point, pytest and coverage settings | version here |
-| `requirements.txt` | dependencies (`arras` from GitHub, numpy; flask, pandas, scipy for the editor) | |
+| `requirements.txt` | dependencies (`arras` from GitHub, numpy and scipy; flask and pandas for the editor) | |
 | `Makefile` | `make docs`, `make test`, `make manifest`, `make datamodel` | |
 | `conftest.py` | turns `arras` module installs off in tests | |
 | `LICENSE` | MIT | |

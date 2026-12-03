@@ -29,12 +29,12 @@ References
 
 import numpy as np
 
-from arras._pypower.add_userfcn import add_userfcn # pylint: disable=no-name-in-module
-from arras._pypower.toggle_dcline import userfcn_dcline_formulation # pylint: disable=no-name-in-module
-from arras._pypower.idx_bus import BUS_TYPE, REF, PV # pylint: disable=no-name-in-module
-from arras._pypower.idx_gen import GEN_BUS, PG, QG, QMAX, QMIN, VG, MBASE, \
+from pypower._pypower.add_userfcn import add_userfcn # pylint: disable=no-name-in-module
+from pypower._pypower.toggle_dcline import userfcn_dcline_formulation # pylint: disable=no-name-in-module
+from pypower._pypower.idx_bus import BUS_TYPE, REF, PV # pylint: disable=no-name-in-module
+from pypower._pypower.idx_gen import GEN_BUS, PG, QG, QMAX, QMIN, VG, MBASE, \
     GEN_STATUS, PMAX, PMIN, MU_PMAX, MU_PMIN, MU_QMAX, MU_QMIN # pylint: disable=no-name-in-module
-from arras._pypower.idx_cost import MODEL, NCOST, POLYNOMIAL # pylint: disable=no-name-in-module
+from pypower._pypower.idx_cost import MODEL, NCOST, POLYNOMIAL # pylint: disable=no-name-in-module
 
 (F_BUS,T_BUS,BR_STATUS,PF,PT,QF,QT,VF,VT,PMIN_DC,PMAX_DC,QMINF,QMAXF,QMINT,
     QMAXT,LOSS0,LOSS1,MU_PMIN_DC,MU_PMAX_DC,MU_QMINF,MU_QMAXF,MU_QMINT,MU_QMAXT) = range(23)

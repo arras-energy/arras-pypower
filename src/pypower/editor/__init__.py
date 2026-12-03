@@ -6,7 +6,7 @@ PSS/E `.raw` files. It is [eudoxys/ppedit](https://github.com/eudoxys/ppedit)
 0.5.1 (commit `6cf9fd1`, 2026-11-25), imported into `arras-pypower` and
 renamed (arras-energy/arras-pypower#2): its modules are
 `pypower.editor.*`, its PYPOWER calls go to the PYPOWER 5.1.16 vendored in
-`arras` (`arras._pypower`, `arras` decision 1.19), and PYPOWER's built-in
+this package (`pypower._pypower`, decision 11.2), and PYPOWER's built-in
 cases ship with it (`pypower.editor.case.CASES`). The changes are listed
 in `src/pypower/editor/README.md`; the editor's own license is
 `src/pypower/editor/LICENSE`.
