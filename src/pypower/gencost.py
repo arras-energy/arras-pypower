@@ -41,7 +41,6 @@ from typing import Any
 
 from ._base import PypowerClass, prop, keywords, msg
 from ._common import isa, parent_of, get_double, get_int, get_text
-from ._module import ensure_init
 
 CM_UNKNOWN, CM_PIECEWISE, CM_POLYNOMIAL = 0, 1, 2
 
@@ -62,8 +61,6 @@ class Gencost(PypowerClass):
     def init(cls, model:Any, name:str, t:int) -> bool: # pylint: disable=unused-argument
         """`gencost::init()`"""
         from .gen import add_cost # pylint: disable=import-outside-toplevel
-        if not ensure_init(model):
-            return False
         out = msg(model, name)
         parent = parent_of(model, name)
         while parent is not None and not isa(model, parent, "gen"):

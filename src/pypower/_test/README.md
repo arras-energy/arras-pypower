@@ -97,7 +97,8 @@ test_pypower_controllers.py
 The controllers module: `on_init`, `on_precommit`, `on_sync`,
 `on_commit`, and `on_term` calls and results, functions that are not
 callable or fail, halting with `stop_on_failure`, a module that cannot be
-imported; load, powerplant, and relay controllers (arguments, results,
+imported, module initialization before any object (no object initializes
+when it fails) and in a run without objects; load, powerplant, and relay controllers (arguments, results,
 errors, values not accepted); and SCADA points, historian, and writes.
 
 test_validate_reference.py

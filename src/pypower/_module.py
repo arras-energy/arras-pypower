@@ -72,10 +72,6 @@ class ModuleState: # pylint: disable=too-many-instance-attributes
         self.model = model
         self.objects: dict[str,Any] = {}
         """Object states keyed on name"""
-        self.initialized = False
-        """Module initialization (`on_init()`) done"""
-        self.init_ok = True
-        """Result of the module initialization"""
         self.last_i = 0
         """Last automatic bus number"""
         self.buses: list[str] = []
@@ -118,18 +114,6 @@ class ModuleState: # pylint: disable=too-many-instance-attributes
 #
 # Initialization
 #
-def ensure_init(model:Any) -> bool:
-    """Initialize the module once per model, before its first object is
-    initialized, as gridlabd's `init_all()` calls `module_initall()` before
-    initializing objects; returns the result"""
-    from ._common import module_state # pylint: disable=import-outside-toplevel
-    state = module_state(model)
-    if not state.initialized:
-        state.initialized = True
-        state.collect()
-        state.init_ok = on_init(state)
-    return state.init_ok
-
 def _modelname(model:Any) -> str|None:
     """Model name without its extension (`modelname` global, else the
     model file the run read)"""
@@ -584,9 +568,13 @@ def _state() -> ModuleState:
 def _clock(t:int) -> str:
     return _model().globals.timestamp_to_string(t)
 
-def solver_init() -> bool:
-    """Module `init` solver: initializes the module if no object did"""
-    return ensure_init(_model())
+def solver_preinit() -> bool:
+    """Module `preinit` solver (gridlabd `on_init()`): initializes the
+    module before any object initializes, as gridlabd's `init_all()` calls
+    `module_initall()` first (decision 11.3)"""
+    state = _state()
+    state.collect()
+    return on_init(state)
 
 def solver_precommit(t0:int) -> int:
     """Module `precommit` solver (gridlabd `on_precommit()`)"""

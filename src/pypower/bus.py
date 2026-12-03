@@ -92,7 +92,6 @@ from typing import Any
 from ._base import PypowerClass, prop, keywords, msg
 from ._common import (TS_NEVER, object_state, module_state, get_double, get_complex, get_int,
     get_text, set_double, set_complex, set_int, notation)
-from ._module import ensure_init
 from ._weather import WeatherData
 
 _NUM = r"\s*([-+]?(?:(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|inf(?:inity)?|nan))"
@@ -157,8 +156,6 @@ class Bus(PypowerClass):
     def init(cls, model:Any, name:str, t:int) -> bool: # pylint: disable=unused-argument
         """`bus::init()`"""
         # pylint: disable=too-many-return-statements,too-many-locals,too-many-branches
-        if not ensure_init(model):
-            return False
         out = msg(model, name)
         state = cls.state(model, name)
         if get_int(model, name, "bus_i") == 0:

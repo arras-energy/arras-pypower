@@ -54,7 +54,6 @@ from typing import Any
 
 from ._base import PypowerClass, prop, msg
 from ._common import TS_NEVER, object_state, get_double, get_text
-from ._module import ensure_init
 from ._weather import WeatherData
 
 class Weather(PypowerClass):
@@ -86,8 +85,6 @@ class Weather(PypowerClass):
     @classmethod
     def init(cls, model:Any, name:str, t:int) -> bool: # pylint: disable=unused-argument
         """`weather::init()`"""
-        if not ensure_init(model):
-            return False
         out = msg(model, name)
         file = get_text(model, name, "file")
         if file and not cls.state(model, name).load(model, name, file, get_text(model, name, "variables"),

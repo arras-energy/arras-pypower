@@ -94,6 +94,24 @@ def test_module_errors(helpers, kwargs, code, message):
     assert runner.returncode == code, runner.stderr
     assert any(message in x for x in helpers.errors(runner)), runner.stderr
 
+def test_module_init_before_objects(helpers):
+    """The module initializes (`controllers.on_init()`) before any object,
+    as gridlabd's `init_all()` calls `module_initall()` first: when it
+    fails, no object initializes (decision 11.3)"""
+    controllers(helpers, init="calls.append(('init',)) or False")
+    runner = run(helpers)
+    assert runner.returncode == exitcodes.INIERR, runner.stderr
+    assert module().calls == [("init",)]
+    assert any("module initialization failed (preinit)" in x for x in helpers.errors(runner)), runner.stderr
+    assert not any("object" in x and "initialization failed" in x for x in helpers.errors(runner)), runner.stderr
+
+def test_module_init_without_objects(helpers):
+    """The module initializes once in a run with no pypower objects"""
+    controllers(helpers, init="calls.append(('init',)) or True")
+    runner = helpers.run('module pypower { controllers "controllers"; controllers_path "."; }\n')
+    assert runner.returncode == exitcodes.SUCCESS, runner.stderr
+    assert module().calls == [("init",), ("term",)]
+
 def test_halt(helpers):
     """A time of 0 halts the run when `stop_on_failure` is true"""
     controllers(helpers, sync="0")

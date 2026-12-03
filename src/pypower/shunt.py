@@ -86,7 +86,6 @@ from typing import Any
 from ._base import PypowerClass, prop, keywords, msg
 from ._common import (TS_NEVER, MODULE, TRL_PROTOTYPE, object_state, global_value, isa, parent_of, ref,
     get_double, get_int, set_double, set_text)
-from ._module import ensure_init
 from .bus import add_load
 
 CM_FIXED, CM_DISCRETE_V, CM_CONTINUOUS_V, CM_DISCRETE_VAR, CM_DISCRETE_VSC, CM_DISCRETE_Y = range(6)
@@ -134,8 +133,6 @@ class Shunt(PypowerClass):
     def init(cls, model:Any, name:str, t:int) -> bool: # pylint: disable=unused-argument
         """`shunt::init()`"""
         # pylint: disable=too-many-return-statements,too-many-branches
-        if not ensure_init(model):
-            return False
         out = msg(model, name)
         state = cls.state(model, name)
         mode = get_int(model, name, "control_mode")

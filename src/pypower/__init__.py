@@ -124,7 +124,8 @@ expected to:
 
 During a run, the module is expected to:
 
-1. initialize once, before its first object initializes: import the
+1. initialize once per run, before any object initializes (its `preinit`
+   solver, as gridlabd's `init_all()` calls `module_initall()` first): import the
    controllers module (when `controllers` is set; `controllers_path` is
    added to `sys.path`), call its `on_init()` (which must return `True`),
    and keep its `on_precommit`, `on_sync`, `on_commit`, and `on_term`
@@ -203,10 +204,10 @@ Caveats
   files, without its extension; models built in memory use `pypower`.
 - The `gridlabd` object that gridlabd adds to the controllers module is
   not added.
-- `arras.runner.Runner` initializes modules after objects, while
-  gridlabd's `init_all()` initializes modules first; the module therefore
-  initializes itself when its first object initializes, until the runner
-  offers `preinit` and `postinit` module events (arras-energy/arras#57).
+- The module initializes in its `preinit` solver, which needs an `arras`
+  that has the `preinit` and `postinit` module events (arras-energy/arras#57,
+  merged in arras-energy/arras#129); with an older `arras`, loading the
+  module fails (`arras.module.ModuleError`: the hook is not valid).
 
 Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
 -----------------------------------------------------------------
@@ -247,7 +248,7 @@ from arras.module import Module
 from arras.oclass import Class
 
 from ._common import MODULE, MESSAGE_FLAGS, PypowerError, runner
-from ._module import solver_init, solver_precommit, solver_sync, solver_commit, solver_term
+from ._module import solver_preinit, solver_precommit, solver_sync, solver_commit, solver_term
 from .bus import Bus
 from .branch import Branch
 from .dcline import Dcline
@@ -325,7 +326,7 @@ def load(model:Any) -> None:
     - `arras.oclass.ClassError`: a class of the module cannot be registered
     """
     module = Module.load(MODULE)
-    for hook, call in (("init", solver_init), ("precommit", solver_precommit), ("sync", solver_sync),
+    for hook, call in (("preinit", solver_preinit), ("precommit", solver_precommit), ("sync", solver_sync),
             ("commit", solver_commit), ("term", solver_term)):
         module.set_solver(hook, call)
     for cls in CLASSES:

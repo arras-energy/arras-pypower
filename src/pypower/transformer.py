@@ -49,7 +49,6 @@ from typing import Any
 
 from ._base import PypowerClass, prop, keywords, msg
 from ._common import TS_NEVER, TS_INVALID, isa, parent_of, get_double, get_complex, get_int, set_double, set_int
-from ._module import ensure_init
 from .branch import Branch, BS_IN, BS_OUT
 
 TS_OUT, TS_IN = 0, 1
@@ -72,8 +71,6 @@ class Transformer(PypowerClass):
     def init(cls, model:Any, name:str, t:int) -> bool: # pylint: disable=unused-argument
         """`transformer::init()`"""
         # pylint: disable=too-many-return-statements
-        if not ensure_init(model):
-            return False
         out = msg(model, name)
         impedance = get_complex(model, name, "impedance")
         if impedance.real <= 0 and impedance.imag == 0:

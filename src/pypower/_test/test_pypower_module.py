@@ -63,7 +63,8 @@ def test_load():
     m.read_glm("module pypower;\n")
     assert [x.name for x in pypower.classes()] == CLASSES
     module = Module.find("pypower")
-    assert {"init", "precommit", "sync", "commit", "term"} <= set(module.solvers)
+    assert {"preinit", "precommit", "sync", "commit", "term"} <= set(module.solvers)
+    assert "init" not in module.solvers # module initialization is a preinit solver (decision 11.3)
     assert m.globals.get("pypower::version") == "2"
     assert m.globals.get("pypower::solver_method") == "NR"
     assert m.globals.get("pypower::baseMVA") == "+100 MVA"

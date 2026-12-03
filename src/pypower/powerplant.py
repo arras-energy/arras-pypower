@@ -141,7 +141,6 @@ from typing import Any
 from ._base import PypowerClass, prop, keywords, msg
 from ._common import (TS_NEVER, TS_INVALID, MODULE, object_state, global_value, isa, parent_of, ref,
     get_double, get_complex, get_int, get_text, set_double, set_complex, set_int, set_text, fdiv, csqrt)
-from ._module import ensure_init
 from . import _controller
 from .gen import Gen, add_powerplant, add_output, add_pmax
 from .gencost import CM_POLYNOMIAL
@@ -227,8 +226,6 @@ class Powerplant(PypowerClass):
     def init(cls, model:Any, name:str, t:int) -> bool: # pylint: disable=unused-argument
         """`powerplant::init()`"""
         # pylint: disable=too-many-return-statements,too-many-branches
-        if not ensure_init(model):
-            return False
         out = msg(model, name)
         state = cls.state(model, name)
         parent = parent_of(model, name)

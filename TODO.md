@@ -18,6 +18,6 @@
 
 - [x] Classes `bus`, `branch`, `dcline`, `gen`, `gencost`, `geodata`, `load`, `powerplant`, `powerline`, `relay`, `scada`, `shunt`, `transformer`, `weather`, the module solvers, and the `pypower::` globals (decision 11.1)
 - [x] Every gridlabd pypower autotest ported (decision 11.10)
-- [ ] Move module initialization to `preinit` once `arras` has `preinit` and `postinit` module events (decision 11.3, arras-energy/arras#57, #1)
+- [x] Move module initialization to `preinit` once `arras` has `preinit` and `postinit` module events (decision 11.3, arras-energy/arras#57, #1; `_module.solver_preinit()`)
 - [ ] Find why the `case14`, `case57`, and `case118` solutions differ from the published case voltages (`src/pypower/_validate/README.md`)
 - [ ] Run the autotests with fewer changes, if `arras` reads IANA abbreviations, converts global units, and supports `#if` macros (`arras` open questions 2 and 8, arras-energy/arras#41)
