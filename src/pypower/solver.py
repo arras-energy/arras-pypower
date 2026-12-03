@@ -90,10 +90,10 @@ and 3:
 Caveats
 -------
 
-- PYPOWER is vendored in `arras` as `arras._pypower` (PYPOWER 5.1.16,
-  the version gridlabd pins), because this package takes PYPOWER's import
-  name; see `src/arras/_pypower/README.md` in arras-energy/arras for the
-  changes made for numpy 2 and current scipy.
+- PYPOWER is vendored as `pypower._pypower` (PYPOWER 5.1.16, the
+  version gridlabd pins), because this package takes PYPOWER's import
+  name; see `src/pypower/_pypower/README.md` for the changes made for
+  numpy 2 and current scipy.
 - `dcline` data is passed to PYPOWER, which ignores it without the
   `toggle_dcline()` extension (as in gridlabd).
 - PYPOWER's `runpf()` with `ENFORCE_Q_LIMS` raises `IndexError`
@@ -134,9 +134,9 @@ from typing import Any
 import numpy as np
 from numpy import array
 
-from arras._pypower.ppoption import ppoption
-from arras._pypower.runpf import runpf
-from arras._pypower.runopf import runopf
+from pypower._pypower.ppoption import ppoption
+from pypower._pypower.runpf import runpf
+from pypower._pypower.runopf import runopf
 
 OPTIONS: dict[str,Any] = {
     "save_case": False,
@@ -201,7 +201,7 @@ def _capture():
     out, err = io.StringIO(), io.StringIO()
     swapped = []
     for name, module in list(sys.modules.items()):
-        if name.startswith("arras._pypower."):
+        if name.startswith("pypower._pypower."):
             for attr, buffer, stream in (("stdout", out, sys.stdout), ("stderr", err, sys.stderr)):
                 if getattr(module, attr, None) is stream:
                     swapped.append((module, attr, stream))

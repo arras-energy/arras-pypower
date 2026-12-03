@@ -92,8 +92,7 @@ with `arras` at arras-energy/arras#95, numpy 2.5.5, scipy 1.18.1:
   (`../_test/test_pypower_autotest.py`), not value by value.
 - The optimal power flow is not compared with a reference solution here;
   `test_case14_opf.glm`'s asserts hold its voltages to 0.001 pu.
-- The solver itself (the PYPOWER vendored as `arras._pypower`) was checked
-  against PyPI's PYPOWER 5.1.16 under numpy 1.26 and scipy 1.13 on seven
-  cases when it was vendored (`arras` decision 1.19,
-  `src/arras/_pypower/README.md` in `arras`); that check is not repeated
-  here.
+- The solver itself (the PYPOWER vendored as `pypower._pypower`) was
+  checked against PyPI's PYPOWER 5.1.16 under numpy 1.26 and scipy 1.13 on
+  seven cases when it was vendored (`src/pypower/_pypower/README.md`);
+  that check is not repeated here.

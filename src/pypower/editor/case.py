@@ -2459,7 +2459,7 @@ def {name}():
         if errors:
             raise CaseError(f"case has {len(errors)} error(s); first: "
                 f"{errors[0]['table']}: {errors[0]['message']}")
-        from arras._pypower.runpf import runpf; from arras._pypower.runopf import runopf; from arras._pypower.ppoption import ppoption # pylint: disable=import-outside-toplevel,no-name-in-module
+        from pypower._pypower.runpf import runpf; from pypower._pypower.runopf import runopf; from pypower._pypower.ppoption import ppoption # pylint: disable=import-outside-toplevel,no-name-in-module
         if kind not in ("pf","opf"):
             raise CaseError("kind must be 'pf' or 'opf'")
         algs = PF_SOLVERS if kind == "pf" else OPF_SOLVERS
@@ -2610,9 +2610,9 @@ def {name}():
     def _solution(self,res,kind,cvx,info,opt,log,dead) -> dict:
         """Result rows of one solver result `res` (see `solve`), with the
         solver report written to `log`; `dead`: unsolved bus numbers"""
-        from arras._pypower.ppoption import ppoption # pylint: disable=import-outside-toplevel,no-name-in-module
+        from pypower._pypower.ppoption import ppoption # pylint: disable=import-outside-toplevel,no-name-in-module
         try:
-            from arras._pypower.printpf import printpf # pylint: disable=import-outside-toplevel
+            from pypower._pypower.printpf import printpf # pylint: disable=import-outside-toplevel
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 if cvx: # no multipliers: report as a power flow, objective first

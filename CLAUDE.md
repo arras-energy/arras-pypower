@@ -40,9 +40,10 @@ a model loads the module (`arras` decision 6.17).
 
 Depends on `arras` (`arras-energy/arras`): the public modules
 `arras.model`, `module`, `oclass`, `runner`, `exceptions`, `exitcodes`,
-and three private ones kept for the module packages: `arras._core`
-(timestamps, `Prop`), `arras._values` (property value helpers, C
-arithmetic), and `arras._pypower` (the vendored PYPOWER 5.1.16).
+and two private ones kept for the module packages: `arras._core`
+(timestamps, `Prop`) and `arras._values` (property value helpers, C
+arithmetic). The vendored PYPOWER 5.1.16 is here, `pypower._pypower`
+(decision 1.10); `arras-powerflow` depends on this package for it.
 
 ## Core conventions
 
@@ -73,7 +74,7 @@ Arras PyPower is eudoxys/ppedit imported (decision 1.8): ppedit's code,
 page, and tests, with the changes listed in `src/pypower/editor/README.md`.
 It keeps ppedit's house style (no spaces after commas in calls and
 signatures) and its design decisions, cited as "decision #N" of ppedit's
-`DESIGN.md`; don't reformat it. PYPOWER calls go to `arras._pypower`
+`DESIGN.md`; don't reformat it. PYPOWER calls go to `pypower._pypower`
 (never `import pypower` for PYPOWER: the name is this package's), and the
 built-in cases are `src/pypower/editor/cases/`. `pypower.editor`'s
 `__init__.py` must not import the server or the case module at import
@@ -126,7 +127,7 @@ weekly, because `arras` `main` changes without a push here.
 - The solutions of `case14`, `case57`, and `case118` differ from the
   published case voltages by up to 0.045 pu, inside the autotests'
   tolerances; the cause is not identified (`_validate/README.md`).
-- PYPOWER defects kept (`src/arras/_pypower/README.md` in `arras`):
+- PYPOWER defects kept (`src/pypower/_pypower/README.md`):
   `enforce_q_limits TRUE` makes the solver fail, and the PIPS OPF fails
   when no branch has a rating.
 
@@ -146,6 +147,9 @@ weekly, because `arras` `main` changes without a push here.
   its entry in `REFERENCES` there; `GROUPS` there splits the class diagram
   when it is too large for Mermaid.
 - Update `MANIFEST.md` when adding, moving, or deleting files.
-- A change that needs a change in `arras` (the solver, the value helpers,
+- A change that needs a change in `arras` (the value helpers,
   `arras._core`) goes to `arras` first; this repository's CI uses `arras`
   `main`.
+- `src/pypower/_pypower/` is vendored PYPOWER: change it only as its
+  README says, record the change there, and check it against the
+  `arras-powerflow` tests, which import it (decision 1.10).

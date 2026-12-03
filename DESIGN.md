@@ -1,10 +1,12 @@
-# arras-energy/arras-pypower — package design (draft 3)
+# arras-energy/arras-pypower — package design (draft 4)
 
 Status: decisions 11.1 to 11.10 agreed for the `pypower` package in
 `arras-energy/arras` (#55), 2026-11-24, and moved here with the package
 (arras-energy/arras#95); package decisions (group 1) recorded 2026-11-28; the model editor
 (decision 1.8, #2) added 2026-11-30; module initialization moved to the
-`preinit` module event (decision 11.3, #1), 2026-12-03.
+`preinit` module event (decision 11.3, #1), 2026-12-03; the vendored
+PYPOWER moved here from `arras` as `pypower._pypower` (decision 1.10,
+arras-energy/arras#108), 2026-12-03.
 
 ## Purpose
 
@@ -24,11 +26,10 @@ functions.
 
 Excluded: the `arras` engine itself (models, classes, units, folders, the
 runner), which is in
-[arras-energy/arras](https://github.com/arras-energy/arras); the PYPOWER
-solver, vendored in `arras` as `arras._pypower` (11.2, `arras` decision
-1.19), and the property value helpers, `arras._values` (`arras` decision
-1.18), which the `arras` packages `powerflow`, `generators`, `commercial`,
-and `residential` use too; and the `arras` module packages that read
+[arras-energy/arras](https://github.com/arras-energy/arras); the property
+value helpers, `arras._values` (`arras` decision 1.18), which the module
+packages `powerflow`, `generators`, `commercial`, and `residential` use
+too; and the module packages that read
 `pypower` objects (`powerflow`, through the published properties of
 `load`, 1.2).
 
@@ -51,16 +52,17 @@ decision N".
 
 | # | Decision |
 |---|---|
-| 1.1 | The distribution `arras-pypower`, in the repository `arras-energy/arras-pypower`, holds the top-level package `pypower` in `src/pypower/` and registers it as the `arras.modules` entry point `pypower = "pypower:load"` (`arras` decisions 1.13, 1.14). It depends on `arras` (`arras @ git+https://github.com/arras-energy/arras`, in `requirements.txt`) and numpy, which `arras` also requires; scipy comes with `arras`. Besides the public `arras` modules (`exceptions`, `exitcodes`, `model`, `module`, `oclass`, `runner`), it imports three private ones that `arras` keeps for the module packages: `arras._core` (`arras` decision 1.16), `arras._values` (1.18 there), and `arras._pypower` (1.19 there). |
-| 1.2 | `arras` installs the distribution when a model loads `pypower` and no installed package provides it (`arras.model.install_module()`, `arras` decision 6.17); users may install it ahead of time with `pip`. Nothing in this package installs other packages. `arras` does not import this package: its `powerflow` package reads a `pypower` `load` parent of a `substation` through the model, by class (`load` of module `pypower`) and properties (`Vn`, `V`, `I`, `Z`, `P`), so a change to those properties goes with a change in `arras`. The value helpers and the solver that this package shares with `arras`'s packages are in `arras` (1.1), so a change to them is made there. |
+| 1.1 | The distribution `arras-pypower`, in the repository `arras-energy/arras-pypower`, holds the top-level package `pypower` in `src/pypower/` and registers it as the `arras.modules` entry point `pypower = "pypower:load"` (`arras` decisions 1.13, 1.14). It depends on `arras` (`arras @ git+https://github.com/arras-energy/arras`, in `requirements.txt`) and numpy, which `arras` also requires; scipy comes with `arras`. Besides the public `arras` modules (`exceptions`, `exitcodes`, `model`, `module`, `oclass`, `runner`), it imports three private ones that `arras` keeps for the module packages: `arras._core` (`arras` decision 1.16), `arras._values` (1.18 there), and `arras._pypower` (1.19 there). (edited 2026-12-03: `arras._pypower` is `pypower._pypower` here, and numpy and scipy are listed in `requirements.txt` for it, since `arras` no longer needs them, 1.10) |
+| 1.2 | `arras` installs the distribution when a model loads `pypower` and no installed package provides it (`arras.model.install_module()`, `arras` decision 6.17); users may install it ahead of time with `pip`. Nothing in this package installs other packages. `arras` does not import this package: its `powerflow` package reads a `pypower` `load` parent of a `substation` through the model, by class (`load` of module `pypower`) and properties (`Vn`, `V`, `I`, `Z`, `P`), so a change to those properties goes with a change in `arras`. The value helpers that this package shares with the other module packages are in `arras` (1.1), so a change to them is made there. (edited 2026-12-03: the solver is here since 1.10, and `arras-powerflow` depends on this distribution for it) |
 | 1.3 | Tests are fast and self-contained: no network, no credentials, no gridlabd install; the suite finishes in about a minute. The repository `conftest.py` turns `arras` module installs off. Coverage is reported but has no threshold. The README examples and the module docstring examples run as doctests. The ported autotests load `module assert;` and `module tape;`, so `arras-assert` and `arras-tape` are test dependencies, installed by CI with `--no-deps` and not listed in `requirements.txt`. |
 | 1.4 | Python 3.12 only (`requires-python = "== 3.12.*"`), as `arras`. CI pins `ubuntu-24.04` and Python 3.12, installs the package non-editable (with `arras` from its `main`), checks `MANIFEST.md`, runs pylint (informational) and the tests with coverage, and runs weekly as well, because `arras` changes without a push here. |
 | 1.5 | Documentation is pdoc from the docstrings, published with the coverage report at https://arras-energy.github.io/arras-pypower after Validation passes on `main`. The docstring style is `arras`'s (decision 1.7 there): Syntax, a spec-style Description, Examples with real output, Caveats, Differences from gridlabd, References. |
 | 1.6 | Validation compares the package's results with two independent references (`src/pypower/_validate/validate_reference.py`): the bus voltages of the published PYPOWER case solutions (`case14`, `case39`, `case57`, `case118`), within the tolerances of the gridlabd autotests that check them, and every value of the recordings that gridlabd wrote for the ported autotests, within the 6 significant digits of gridlabd's recorders. The results are recorded in `src/pypower/_validate/README.md`, and a test runs every case, so a value that moves outside its tolerance shows up as a test failure. There is no threshold other than these tolerances. |
-| 1.8 | The module's model editor for `arras --edit` (`arras` decision group 16) is Arras PyPower, `pypower.editor`: eudoxys/ppedit 0.5.1 (commit `6cf9fd1`) imported with its tests and renamed, registered as the `arras.editors` entry point `pypower = "pypower.editor:EDITOR"` (`arras` decision 16.6). PYPOWER cannot be installed beside this package (1.1), so the editor's PYPOWER calls go to `arras._pypower`, which gained PYPOWER's DC line modules for it (arras-energy/arras#113), and PYPOWER's built-in cases ship in `src/pypower/editor/cases/`. It opens `.glm` models that use the module, PYPOWER `.py` and `.json` cases, and PSS/E `.raw` files, and refuses gridlabd JSON models (`EDITOR.opens()`), since it reads PYPOWER's JSON format only. It edits the `module pypower` tables (bus, gen, branch, gencost, dcline) of a GLM model, not the module's other classes; saving a GLM model keeps the objects of the module's other classes and of other modules by default (`arras` decision 16.13): `EDITOR.owns` lists the classes it writes, and `case.save_glm()` merges them into the original model with `arras.editor.save_model()`, so each module writes its own objects. Dropping the rest needs the user to confirm. Flask and pandas become dependencies for it. ppedit's history stays in eudoxys/ppedit; the changes made are listed in `src/pypower/editor/README.md`. (2026-11-30, #2) |
-| 1.7 | The package moved from `arras` (`src/pypower/` at `arras` commit 3e7b450, 2026-11-28, arras-energy/arras#95) without its git history, which stays in `arras`. The vendored PYPOWER (`src/pypower/_pypower/`) stayed in `arras` as `arras._pypower`, and the property value helpers and C arithmetic of `_common.py` moved to `arras._values`, both unchanged except the package path (`arras` decisions 1.18, 1.19); `pypower._common` imports the helpers from there, and `pypower.solver` imports the solver. The rest of the code moved unchanged, except the citations of `arras` decisions and issues in docstrings, which now name `arras`, and a README doctest test added to `_test/test_pypower_module.py`. Decision 11.2 is edited for the new location of the solver. |
+| 1.8 | The module's model editor for `arras --edit` (`arras` decision group 16) is Arras PyPower, `pypower.editor`: eudoxys/ppedit 0.5.1 (commit `6cf9fd1`) imported with its tests and renamed, registered as the `arras.editors` entry point `pypower = "pypower.editor:EDITOR"` (`arras` decision 16.6). PYPOWER cannot be installed beside this package (1.1), so the editor's PYPOWER calls go to the vendored PYPOWER (`pypower._pypower` since 1.10; `arras._pypower` before), which gained PYPOWER's DC line modules for it (arras-energy/arras#113), and PYPOWER's built-in cases ship in `src/pypower/editor/cases/`. It opens `.glm` models that use the module, PYPOWER `.py` and `.json` cases, and PSS/E `.raw` files, and refuses gridlabd JSON models (`EDITOR.opens()`), since it reads PYPOWER's JSON format only. It edits the `module pypower` tables (bus, gen, branch, gencost, dcline) of a GLM model, not the module's other classes; saving a GLM model keeps the objects of the module's other classes and of other modules by default (`arras` decision 16.13): `EDITOR.owns` lists the classes it writes, and `case.save_glm()` merges them into the original model with `arras.editor.save_model()`, so each module writes its own objects. Dropping the rest needs the user to confirm. Flask and pandas become dependencies for it. ppedit's history stays in eudoxys/ppedit; the changes made are listed in `src/pypower/editor/README.md`. (2026-11-30, #2) |
+| 1.7 | The package moved from `arras` (`src/pypower/` at `arras` commit 3e7b450, 2026-11-28, arras-energy/arras#95) without its git history, which stays in `arras`. The vendored PYPOWER (`src/pypower/_pypower/`) stayed in `arras` as `arras._pypower`, and the property value helpers and C arithmetic of `_common.py` moved to `arras._values`, both unchanged except the package path (`arras` decisions 1.18, 1.19); `pypower._common` imports the helpers from there, and `pypower.solver` imports the solver. The rest of the code moved unchanged, except the citations of `arras` decisions and issues in docstrings, which now name `arras`, and a README doctest test added to `_test/test_pypower_module.py`. Decision 11.2 is edited for the new location of the solver. (edited 2026-12-03: the vendored PYPOWER moved here, 1.10) |
 | 1.8b | Arras PyPower's page runs inside the Arras Energy page (`arras` `UIDESIGN.md`, decisions 16.14 to 16.21): `EDITOR.embeds` is set, the page has no top bar or tab bar, and it exports its tabs (*Network*, *Case*, *Multistep*), its solvers (*Run PF ▾*, *Run OPF ▾* with *Multistep OPF*), its display precision keys, its state, its results (with the steps plot of a multistep result as the *Plot* view of its *Steps* table, `arras` decision 16.19), and its issues with the page protocol (`arras` decision 16.16), and follows the page's commands. *Results*, *Issues*, *Agent* settings, display precision, and data import settings are the Arras Energy page's; New, Open, Save as, Download, the folder chooser, and Exit are replaced by its Project tab and top bar. The editor no longer opens on its own: `serve` needs `--token` and opens no browser, and the page opened outside a frame says where it opens. (2026-12-01, follows arras-energy/arras#120) |
 | 1.9 | The data dictionary of the module's classes is generated, not written: `.github/datamodel.py` loads the module named by the `arras.modules` entry point into an empty `arras.model.Model` and writes `DATAMODEL.json` (the module globals and, for each class in registration order, its parent, Python class, summary from its module docstring, pass configuration, TRL, event handlers, and published properties with type, unit, keywords, access, flags, default, description, and, for `object` properties, the classes referred to) and `DATAMODEL.md` (Mermaid class diagrams: an overview of inheritance and references, then the classes with their properties, split by `GROUPS` when a diagram would exceed Mermaid's default 50,000-character limit). gridlabd does not publish the class an `object` property refers to, so `REFERENCES` in the script lists it for every `object` property (`module:class` for another module's class, an empty list for any object); the script fails when an `object` property has no entry, an entry names no `object` property, or a diagram is too large. A default under the user's home folder is written with `~`, so that the files do not depend on the machine that writes them. CI runs it with `--check`, which fails when either file differs from what the script writes, so a class change is merged with its data dictionary. Only `REFERENCES` and `GROUPS` are specific to a module; the rest of the script is the same in every module repository (arras-energy/arras-pypower#4, from arras-energy/arras-module-template#1). |
+| 1.10 | The vendored PYPOWER 5.1.16 is `pypower._pypower` (`src/pypower/_pypower/`), moved from `arras._pypower` (arras-energy/arras#108; it was `pypower._pypower` before the package moved here, 1.7). Its files changed only in their package path (`src/pypower/_pypower/README.md`); the DC line test of `arras` (`test_pypower_dcline.py`) moved with it. numpy and scipy are listed in `requirements.txt` for it. `arras-powerflow`, whose `powerflow.solver` calls it (its decision 12.3), depends on `arras-pypower` (`arras-pypower @ git+https://github.com/arras-energy/arras-pypower` in its `requirements.txt`) and imports it from here; importing `pypower._pypower` imports the `pypower` package but does not load the module into a model, which `load()` does (1.2). It is private (not in the documentation) and not covered by the coverage report, as in `arras`. A change to it is checked against the `arras-powerflow` tests. (2026-12-03, arras-energy/arras#108) |
 
 ### 11. The `pypower` module
 
@@ -72,7 +74,7 @@ N", ...) below. Decision 11.2 was edited for the move (1.7).
 | # | Decision |
 |---|---|
 | 11.1 | The package reproduces gridlabd's `module/pypower` (`pypower.cpp`, `pypower_solver.py`, and the class files): the classes `bus`, `branch`, `dcline`, `gen`, `gencost`, `geodata`, `load`, `powerplant`, `powerline`, `relay`, `scada`, `shunt`, `transformer`, and `weather` in registration order, with the published property names, types, units, keywords (in reverse publication order, `arras-assert` decision 8.1), defaults (including the values the `create()` functions set), flags, descriptions, pass configurations, and readiness levels; the event handlers each class exports; and the module globals in gridlabd's creation order (`pypower::message_flags`, the globals the class constructors create, then those of `init()`). One module per class, the solver call in `solver.py` (`pypower_solver.py`), and private helpers: `_common.py` (messages, state, and the value helpers and complex notation of `arras._values`, `arras` decision 1.18), `_base.py` (registration), `_module.py` (the module solvers and the data exchange of `pypower.cpp`), `_controller.py` (object controllers), `_weather.py` (weather files). |
-| 11.2 | PYPOWER is vendored: the 75 modules of PYPOWER 5.1.16 (the version gridlabd pins in `python/requirements.csv`, BSD license) that `runpf()` and `runopf()` import, changed only for numpy 2 and current scipy and for the package path (`src/arras/_pypower/README.md` in `arras`). The package name `pypower` (`arras` decision 1.13) is PYPOWER's import name, so PYPOWER cannot be a dependency. numpy and scipy become the first third-party dependencies (`requirements.txt` of `arras`, arras-energy/arras#19). Their results were checked against PyPI's PYPOWER 5.1.16 under numpy 1.26 and scipy 1.13 on seven cases (2026-11-24). The vendored copy was `pypower._pypower` until the package moved here; it is now `arras._pypower` (`arras` decision 1.19, 2026-11-28, arras-energy/arras#95), because `arras`'s `powerflow` calls it too, and `pypower.solver` imports it from there. |
+| 11.2 | PYPOWER is vendored: the 75 modules of PYPOWER 5.1.16 (the version gridlabd pins in `python/requirements.csv`, BSD license) that `runpf()` and `runopf()` import, changed only for numpy 2 and current scipy and for the package path (`src/arras/_pypower/README.md` in `arras`). The package name `pypower` (`arras` decision 1.13) is PYPOWER's import name, so PYPOWER cannot be a dependency. numpy and scipy become the first third-party dependencies (`requirements.txt` of `arras`, arras-energy/arras#19). Their results were checked against PyPI's PYPOWER 5.1.16 under numpy 1.26 and scipy 1.13 on seven cases (2026-11-24). The vendored copy was `pypower._pypower` until the package moved here; it was `arras._pypower` (`arras` decision 1.19, 2026-11-28, arras-energy/arras#95), because `arras`'s `powerflow` calls it too, and it is `pypower._pypower` again (1.10, 2026-12-03, arras-energy/arras#108); `arras-powerflow` depends on this distribution for it. |
 | 11.3 | The module solvers `init`, `precommit`, `sync`, `commit`, and `term` reproduce gridlabd's `on_init()` ... `on_term()`. Module initialization (importing the controllers module, allocating the solver data, reading the solver options once per run) is the `preinit` solver, which `arras.runner` calls before any object initializes, as gridlabd's `init_all()` calls `module_initall()` first (`arras` decision 7.11); the module has no `init` (`postinit`) solver, and the class handlers do not check whether the module has initialized. A failed module initialization fails the run with `INIERR` before any object initializes. This needs `arras` with arras-energy/arras#129 (commit 2c502a9, 2026-12-03); `requirements.txt` installs `arras` from `main`, which has it. (Edited 2026-12-03, #1: until then the module initialized at its first object's initialization, and the `init` solver ran it when no object did, because `arras.runner` initialized modules only after objects.) |
 | 11.4 | The data exchange reproduces `update_controller()` and `update_solution()` item by item: a value is sent only when it differs from the item by more than `solver_update_resolution`; an integer item that is not an integer reads as -1, as `PyLong_AsLong()` gives it, so the first call sends everything, and generator rows that the solver replaced with its (float) solution count as changed at the next sync, which runs the solver again; only the changes of the columns gridlabd counts make the solver run; the solver runs the first time and after such changes; values received that changed make the time step iterate. |
 | 11.5 | Behavior that changes results is reproduced, except for the quirks fixed in 11.6. Module precommit times count only as `arras.runner` uses them (`arras` decision 2.13). Complex values keep a notation per value as gridlabd's `complex` class does (`j` for new values, the left operand's for arithmetic, `d` from `SetPolar()`), so recordings match gridlabd's. |
@@ -127,19 +129,20 @@ src/pypower/       gridlabd pypower module (group 11), entry point pypower:load
   shunt.py         Shunt: class shunt
   transformer.py   Transformer: class transformer
   weather.py       Weather: class weather
-  solver.py        solver(pf_case): the PYPOWER call (gridlabd pypower_solver.py), with arras._pypower
+  solver.py        solver(pf_case): the PYPOWER call (gridlabd pypower_solver.py), with _pypower
   _module.py       ModuleState; module solvers; data exchange with the solver and controllers
   _controller.py   object controllers (load, powerplant, relay)
   _weather.py      WeatherData: weather files of buses and weather objects
   _common.py       messages, state, flags; the value helpers and C arithmetic of arras._values
   _base.py         PypowerClass: registration
+  _pypower/        PYPOWER 5.1.16 (vendored, BSD license; README lists the changes), also used by arras-powerflow (1.10, 11.2)
   _test/           pytest tests
     data/          gridlabd pypower autotests ported to arras; cases, make_cases.py, gridlabd outputs
   _validate/       results compared with the case solutions and gridlabd's recordings (1.6)
   editor/          Arras PyPower, the model editor (1.8), from eudoxys/ppedit; entry point arras.editors pypower
     __init__.py    package docs; EDITOR (PypowerEditor, arras.editor.Editor)
     __main__.py    python -m pypower.editor serve|convert|check
-    case.py        Case: tables, file formats, edits, validation, PF/OPF (arras._pypower)
+    case.py        Case: tables, file formats, edits, validation, PF/OPF (pypower._pypower)
     server.py      create_app(case, path, ...): Flask server and JSON API
     cli.py, claude.py, _cvxopf.py, _dcline.py, _psse.py, _solveproc.py, _tableio.py, _branding.py
     static/        the page (vanilla JS; vendored Plotly)
@@ -159,15 +162,16 @@ graph LR
   pypower --> arras.exitcodes
   pypower --> arras._core
   pypower --> arras._values
-  pypower --> arras._pypower
 ```
 
-Packages in `arras` that read `pypower` objects, through the model only
-(1.2):
+Module packages that read `pypower` objects, through the model only
+(1.2); `powerflow` also imports the vendored PYPOWER `pypower._pypower`
+(1.10):
 
 ```mermaid
 graph LR
   powerflow -.-> pypower
+  powerflow --> pypower._pypower
 ```
 
 ## Contracts
@@ -183,7 +187,7 @@ graph LR
 
 | output | source |
 |---|---|
-| bus voltages, generator outputs, branch flows, OPF multipliers | PYPOWER 5.1.16 (`arras._pypower`, 11.2): `runpf()` (`NR`, `FD_XB`, `FD_BX`, `GS`, DC) or `runopf()` |
+| bus voltages, generator outputs, branch flows, OPF multipliers | PYPOWER 5.1.16 (`pypower._pypower`, 11.2): `runpf()` (`NR`, `FD_XB`, `FD_BX`, `GS`, DC) or `runopf()` |
 | bus and powerplant weather | weather files of `bus` and `weather` objects (`_weather.py`) |
 | values by location | `geodata` files |
 | controlled values | the functions of the controllers module (11.8) |
@@ -205,10 +209,10 @@ differences from the published case solutions (1.6).
 
 | need | status |
 |---|---|
-| `arras` | ✔ `arras-energy/arras` `main` with arras-energy/arras#95: public modules, `arras._core`, `arras._values`, `arras._pypower` (1.1), and `Model.module_installer` (`arras` decision 6.17) for the tests; with arras-energy/arras#129 (commit 2c502a9): the `preinit` module event (11.3) |
+| `arras` | ✔ `arras-energy/arras` `main` with arras-energy/arras#95: public modules, `arras._core`, `arras._values` (1.1), and `Model.module_installer` (`arras` decision 6.17) for the tests; with arras-energy/arras#129 (commit 2c502a9): the `preinit` module event (11.3) |
 | `arras-assert`, `arras-tape` | test only: the ported autotests load `module assert;` and `module tape;` (1.3) |
-| third-party packages | numpy (directly) and scipy (through `arras._pypower`), both required by `arras`; Flask (also required by `arras` for `arras --edit`), pandas, and scipy for the editor (1.8) |
-| `arras` editor API | `arras.editor` (`arras --edit`, `arras` decision group 16), arras-energy/arras#112, and the DC line modules of `arras._pypower`, arras-energy/arras#113 (1.8) |
+| third-party packages | numpy (directly and through `pypower._pypower`) and scipy (through `pypower._pypower`), 1.10; Flask (also required by `arras` for `arras --edit`) and pandas for the editor (1.8) |
+| `arras` editor API | `arras.editor` (`arras --edit`, `arras` decision group 16), arras-energy/arras#112, and the DC line modules of the vendored PYPOWER, arras-energy/arras#113 (1.8; in `pypower._pypower` since 1.10) |
 | `gridlabd` install | not needed; the recordings gridlabd wrote are committed (11.10) |
 
 ## Known issues to handle
