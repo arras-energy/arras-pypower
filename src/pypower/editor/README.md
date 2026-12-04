@@ -99,7 +99,8 @@ Changes made to the ppedit files, and only these:
     this frame, which some browsers require of the document that asks.
 11. Network legend (#8): the legend folds to a **Legend ▸** title button
     and unfolds with **Legend ▾** (`setLegend()`, `legendBox()`; the
-    choice is kept in `localStorage` as `arras-pypower.legend`), lists
+    choice is kept in `localStorage` as `arras-pypower.legend`; it starts
+    folded until the user unfolds it, #16), lists
     only the entries the drawn case uses (`legendUsage()`: bus types,
     generators, loads, transformers, DC lines, closed and open breakers
     and switches, the reference bus, disconnected buses, and the loading
