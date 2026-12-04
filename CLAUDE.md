@@ -42,8 +42,9 @@ Depends on `arras` (`arras-energy/arras`): the public modules
 `arras.model`, `module`, `oclass`, `runner`, `exceptions`, `exitcodes`,
 and two private ones kept for the module packages: `arras._core`
 (timestamps, `Prop`) and `arras._values` (property value helpers, C
-arithmetic). The vendored PYPOWER 5.1.16 is here, `pypower._pypower`
-(decision 1.10); `arras-powerflow` depends on this package for it.
+arithmetic). Depends on `pypower8` (`eudoxys/pypower8`, MATPOWER 8.1
+with the PYPOWER 5.1.16 API) for the solver (decision 1.11, which
+replaced the vendored `pypower._pypower` of 1.10).
 
 ## Core conventions
 
@@ -74,7 +75,7 @@ Arras PyPower is eudoxys/ppedit imported (decision 1.8): ppedit's code,
 page, and tests, with the changes listed in `src/pypower/editor/README.md`.
 It keeps ppedit's house style (no spaces after commas in calls and
 signatures) and its design decisions, cited as "decision #N" of ppedit's
-`DESIGN.md`; don't reformat it. PYPOWER calls go to `pypower._pypower`
+`DESIGN.md`; don't reformat it. PYPOWER calls go to `pypower8`
 (never `import pypower` for PYPOWER: the name is this package's), and the
 built-in cases are `src/pypower/editor/cases/`. `pypower.editor`'s
 `__init__.py` must not import the server or the case module at import
@@ -127,9 +128,10 @@ weekly, because `arras` `main` changes without a push here.
 - The solutions of `case14`, `case57`, and `case118` differ from the
   published case voltages by up to 0.045 pu, inside the autotests'
   tolerances; the cause is not identified (`_validate/README.md`).
-- PYPOWER defects kept (`src/pypower/_pypower/README.md`):
-  `enforce_q_limits TRUE` makes the solver fail, and the PIPS OPF fails
-  when no branch has a rating.
+- `pypower8` is MATPOWER 8.1, so results can differ from gridlabd's
+  PYPOWER 5.1.16 where MATPOWER changed behavior; the validation and the
+  autotests give the same results (decision 1.11), and
+  `enforce_q_limits TRUE` works, unlike in gridlabd.
 
 ## Working rules
 
@@ -150,6 +152,5 @@ weekly, because `arras` `main` changes without a push here.
 - A change that needs a change in `arras` (the value helpers,
   `arras._core`) goes to `arras` first; this repository's CI uses `arras`
   `main`.
-- `src/pypower/_pypower/` is vendored PYPOWER: change it only as its
-  README says, record the change there, and check it against the
-  `arras-powerflow` tests, which import it (decision 1.10).
+- A change the solver needs goes to `eudoxys/pypower8` first; this
+  package installs it from its `main` (decision 1.11).

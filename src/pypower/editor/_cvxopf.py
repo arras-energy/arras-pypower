@@ -624,7 +624,7 @@ def _step(res,t):
 def _step_cost(ppc,g,d,gkeep):
     """Generator and DC line cost ($/h) of one step's dispatch: `g` and `d`,
     the `runopf`-layout `gen` and `dcline` arrays"""
-    from pypower._pypower.totcost import totcost # pylint: disable=import-outside-toplevel
+    from pypower8.totcost import totcost # pylint: disable=import-outside-toplevel
     gen = ppc["gen"]
     on = gkeep & (gen[:,7] == 1)
     cost = float(np.sum(totcost(ppc["gencost"][:len(gen)][on],g[on,1]))) if on.any() else 0.0

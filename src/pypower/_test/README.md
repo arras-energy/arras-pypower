@@ -12,8 +12,8 @@ From the repository root:
 
 The package must be installed (editable or not), because `Model` finds the
 module through the `arras.modules` entry point in `pyproject.toml`.
-Installing it installs numpy and scipy (for the PYPOWER vendored as
-`pypower._pypower`) and `arras` from its `main` unless one is installed; install
+Installing it installs `pypower8` (the solver, with numpy and scipy) and
+`arras` from their `main` unless they are installed; install
 an `arras` working copy first (`pip install -e ../arras`) to test against
 it. The ported autotests load the `assert` and `tape` modules, which are
 in their own distributions (`arras-assert`, `arras-tape`); `--no-deps`
@@ -81,11 +81,13 @@ geohashes, message flags, saved case names).
 test_pypower_dcline.py
 ----------------------
 
-The DC line modules of the vendored PYPOWER (`pypower._pypower`), which
-the editor uses: they import under numpy 2, `idx_dcline`'s column
-indexes, and `add_userfcn()`, `remove_userfcn()`, and `toggle_dcline()`
-register and remove the user functions as PYPOWER does (moved from
-`arras` with arras-energy/arras#108).
+The DC line modules of `pypower8`, which the editor uses: they import,
+`idx_dcline`'s column indexes, and `add_userfcn()`, `remove_userfcn()`,
+and `toggle_dcline()` register and remove the user functions as PYPOWER
+does, with the DC line status that MATPOWER 7.0 added
+(`toggle_dcline(ppc,"status")`). They tested the vendored
+`pypower._pypower` until decision 1.11 (moved from `arras` with
+arras-energy/arras#108).
 
 test_pypower_classes.py
 -----------------------

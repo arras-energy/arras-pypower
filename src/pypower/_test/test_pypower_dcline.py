@@ -1,5 +1,5 @@
-"""Tests of the PYPOWER DC line modules vendored in `pypower._pypower` (arras-energy/arras#113;
-moved from `arras._pypower` with arras-energy/arras#108)
+"""Tests of the PYPOWER DC line modules of `pypower8` (arras-energy/arras#113; they were in
+the vendored `pypower._pypower` until decision 1.11, and in `arras._pypower` before arras-energy/arras#108)
 
 The editor of `arras-pypower` (`pypower.editor`) solves DC lines with
 these modules; its own tests check the solved values. These tests check
@@ -9,10 +9,10 @@ registered and removed as PYPOWER does.
 
 import numpy as np
 
-from pypower._pypower import idx_dcline
-from pypower._pypower.add_userfcn import add_userfcn
-from pypower._pypower.remove_userfcn import remove_userfcn
-from pypower._pypower.toggle_dcline import toggle_dcline, userfcn_dcline_formulation
+from pypower8 import idx_dcline
+from pypower8.add_userfcn import add_userfcn
+from pypower8.remove_userfcn import remove_userfcn
+from pypower8.toggle_dcline import toggle_dcline, userfcn_dcline_formulation
 
 def test_idx_dcline():
     """The column indexes of a `dcline` row"""
@@ -27,9 +27,13 @@ def test_add_remove_userfcn():
     assert not ppc["userfcn"]["formulation"]
 
 def test_toggle_dcline():
-    """`toggle_dcline(ppc,"on")` registers the five DC line callbacks"""
+    """`toggle_dcline(ppc,"on")` registers the five DC line callbacks and, as
+    in MATPOWER 7.0 and later, records the DC line status in
+    `ppc["userfcn"]["status"]`, which `toggle_dcline(ppc,"status")` reads"""
     ppc = {"dcline":np.array([[1,2,1,10,9.9,0,0,1.01,1,1,100,-10,10,-10,10,0,0]],dtype=float)}
     ppc = toggle_dcline(ppc,"on")
-    assert sorted(ppc["userfcn"]) == ["ext2int","formulation","int2ext","printpf","savecase"]
+    assert sorted(ppc["userfcn"]) == ["ext2int","formulation","int2ext","printpf","savecase","status"]
+    assert toggle_dcline(ppc,"status") == 1
     ppc = toggle_dcline(ppc,"off")
-    assert all(not x for x in ppc["userfcn"].values())
+    assert all(not x for stage,x in ppc["userfcn"].items() if stage != "status")
+    assert toggle_dcline(ppc,"status") == 0

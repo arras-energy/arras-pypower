@@ -20,7 +20,7 @@ See https://arras-energy.github.io/arras for the `arras` engine, and https://doc
 pip install "arras-pypower @ git+https://github.com/arras-energy/arras-pypower"
 ```
 
-The package needs Python 3.12 and `arras`, which `pip` installs from `arras-energy/arras` when it is not installed already; an installed `arras` is kept. The power flow solver, PYPOWER 5.1.16 (the version gridlabd pins), is vendored in this package as `pypower._pypower`, because this package takes PYPOWER's import name `pypower`; it needs numpy and scipy. The `powerflow` module (`arras-powerflow`) uses it too, so `arras-powerflow` depends on this package.
+The package needs Python 3.12 and `arras`, which `pip` installs from `arras-energy/arras` when it is not installed already; an installed `arras` is kept. The power flow solver is [`pypower8`](https://github.com/eudoxys/pypower8), MATPOWER 8.1 with the API of PYPOWER 5.1.16 (the version gridlabd pins), which `pip` installs from `eudoxys/pypower8` with numpy and scipy; PYPOWER itself cannot be installed beside this package, which takes PYPOWER's import name `pypower`.
 
 ## Example
 
