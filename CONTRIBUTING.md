@@ -94,10 +94,8 @@ taking it.
 8. The property value helpers (`get_double()`, `set_complex()`, ...) are
    `arras._values`, in `arras`, because the `powerflow`, `generators`,
    `commercial`, and `residential` packages use them too (DESIGN.md 1.2);
-   a change to them is made in `arras`. The PYPOWER solver is vendored
-   here as `pypower._pypower` and `arras-powerflow` imports it (DESIGN.md
-   1.10): change it only as `src/pypower/_pypower/README.md` says, and
-   check the change against the `arras-powerflow` tests. The `powerflow`
+   a change to them is made in `arras`. The PYPOWER solver is `pypower8`
+   (eudoxys/pypower8, DESIGN.md 1.11): a change to it is made there. The `powerflow`
    package reads `pypower` `load` objects by class name and properties
    (`substation` parents); don't rename `load` properties without a
    matching change in `arras-powerflow`.

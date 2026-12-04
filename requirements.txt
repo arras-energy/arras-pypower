@@ -2,10 +2,11 @@
 # classes, modules, units, runner, exceptions, and exit codes, and the private
 # helpers arras._core and arras._values (arras decisions 1.16, 1.18)
 arras @ git+https://github.com/arras-energy/arras
-# the PYPOWER solver vendored as pypower._pypower (decision 11.2); pypower
-# also uses numpy directly
+# the PYPOWER solver: pypower8, MATPOWER 8.1 with the PYPOWER 5.1.16 API
+# (decision 1.11, which replaces the vendored copy of 1.10); it requires numpy
+# and scipy, and pypower also uses numpy directly
+pypower8 @ git+https://github.com/eudoxys/pypower8
 numpy
-scipy
 # the model editor (pypower.editor, from eudoxys/ppedit): Flask also comes with
 # arras (arras --edit); pandas reads and writes the tables the editor imports and exports
 flask

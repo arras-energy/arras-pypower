@@ -90,15 +90,12 @@ and 3:
 Caveats
 -------
 
-- PYPOWER is vendored as `pypower._pypower` (PYPOWER 5.1.16, the
-  version gridlabd pins), because this package takes PYPOWER's import
-  name; see `src/pypower/_pypower/README.md` for the changes made for
-  numpy 2 and current scipy.
+- The solver is `pypower8` (eudoxys/pypower8, decision 1.11), the
+  MATPOWER 8.1 power flow and OPF with the module names, signatures, and
+  result dicts of PYPOWER 5.1.16 (the version gridlabd pins). Its import
+  name is not `pypower`, which is this package's.
 - `dcline` data is passed to PYPOWER, which ignores it without the
   `toggle_dcline()` extension (as in gridlabd).
-- PYPOWER's `runpf()` with `ENFORCE_Q_LIMS` raises `IndexError`
-  (gridlabd's pinned numpy too), so `enforce_q_limits` makes the solver
-  fail.
 
 Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
 -----------------------------------------------------------------
@@ -113,13 +110,22 @@ Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
    is not built yet) is caught, written, and returns `None`, which the
    module treats as a solver call that returned nothing; gridlabd's
    solver raises it to the module, which does the same.
+4. The solver is `pypower8` (MATPOWER 8.1) instead of PYPOWER 5.1.16
+   (decision 1.11). The validation cases and the ported autotests give
+   the same results (`src/pypower/_validate/README.md`), but two PYPOWER
+   5.1.16 failures that gridlabd has are gone: `enforce_q_limits TRUE`
+   enforces the generator reactive power limits (PYPOWER's `runpf()`
+   raises `IndexError`), and the OPF solves cases in which no branch has
+   a rating (PYPOWER's PIPS OPF fails). Results can differ from PYPOWER
+   where MATPOWER 8.1 changed or fixed behavior; pypower8's documentation
+   lists these changes.
 
 References
 ----------
 
 - `arras-energy/gridlabd`: `module/pypower/pypower_solver.py`
-- [PYPOWER](https://github.com/rwl/PYPOWER) `runpf.py`, `runopf.py`,
-  `ppoption.py`
+- [pypower8](https://www.eudoxys.com/pypower8) `runpf.py`, `runopf.py`,
+  `ppoption.py` (the PYPOWER 5.1.16 API, https://github.com/rwl/PYPOWER)
 """
 
 import os
@@ -134,9 +140,9 @@ from typing import Any
 import numpy as np
 from numpy import array
 
-from pypower._pypower.ppoption import ppoption
-from pypower._pypower.runpf import runpf
-from pypower._pypower.runopf import runopf
+from pypower8.ppoption import ppoption
+from pypower8.runpf import runpf
+from pypower8.runopf import runopf
 
 OPTIONS: dict[str,Any] = {
     "save_case": False,
@@ -201,7 +207,7 @@ def _capture():
     out, err = io.StringIO(), io.StringIO()
     swapped = []
     for name, module in list(sys.modules.items()):
-        if name.startswith("pypower._pypower."):
+        if name.startswith("pypower8."):
             for attr, buffer, stream in (("stdout", out, sys.stdout), ("stderr", err, sys.stderr)):
                 if getattr(module, attr, None) is stream:
                     swapped.append((module, attr, stream))

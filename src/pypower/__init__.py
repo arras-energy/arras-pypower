@@ -194,9 +194,11 @@ Caveats
 - The objects get their behavior from class event handlers, so they work
   only in `arras.runner.Runner` simulations; calling the handlers outside
   a run raises `PypowerError`.
-- PYPOWER is vendored as `pypower._pypower` (PYPOWER 5.1.16, the
-  version gridlabd pins), because this package takes PYPOWER's import
-  name `pypower`; numpy and scipy are required.
+- The solver is `pypower8` (eudoxys/pypower8, MATPOWER 8.1 with the
+  PYPOWER 5.1.16 API; decision 1.11), a dependency; PYPOWER itself
+  cannot be installed beside this package, which takes PYPOWER's import
+  name `pypower`. `enforce_q_limits TRUE` works with it, unlike
+  gridlabd's PYPOWER 5.1.16 (`pypower.solver`, Differences from gridlabd).
 - The solver data and options are those of the run; the controllers
   module is imported again (a new module object) for each run.
 - When the `modelname` global is empty (`arras` does not set it), the

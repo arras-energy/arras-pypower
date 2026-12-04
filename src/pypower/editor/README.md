@@ -21,12 +21,13 @@ Changes made to the ppedit files, and only these:
 
 1. Module paths: `ppedit.X` is `pypower.editor.X` (imports, the solver
    child process of `_solveproc.py`, and docstring references).
-2. PYPOWER: `from pypower.X import ...` is `from pypower._pypower.X import
+2. PYPOWER: `from pypower.X import ...` is `from pypower8.X import
    ...`, and `pypower.api`'s `runpf`, `runopf`, and `ppoption` come from
-   their modules in `pypower._pypower`, because the top-level name `pypower`
-   is this package's (decision 1.10; `arras._pypower` until
-   arras-energy/arras#108). The DC line model uses
-   `pypower._pypower.toggle_dcline` and `add_userfcn` (arras-energy/arras#113).
+   their modules in `pypower8`, because the top-level name `pypower`
+   is this package's (decision 1.11; the vendored `pypower._pypower` until
+   then, and `arras._pypower` until arras-energy/arras#108). The DC line
+   model uses `pypower8.toggle_dcline` and `add_userfcn`
+   (arras-energy/arras#113, eudoxys/pypower8#9).
 3. Built-in cases: the PYPOWER 5.1.16 cases are in `cases/` (from the
    `PYPOWER-5.1.16.tar.gz` sdist, unchanged, BSD license in
    `cases/LICENSE`), read by `case.CASES`, `Case.builtin()`, and
