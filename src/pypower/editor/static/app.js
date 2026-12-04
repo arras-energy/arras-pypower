@@ -37,7 +37,7 @@ const S = {
   style: "simple",     // diagram style: simple, classic or oneline (set per case by defaultView)
   layout: "force",     // bus positions: force or geodata (set per case by defaultView)
   areas: (() => { try { return localStorage.getItem("arras-pypower.areas") === "1"; } catch (_) { return false; } })(), // color buses by area
-  legend: (() => { try { return localStorage.getItem("arras-pypower.legend") !== "0"; } catch (_) { return true; } })(), // legend open or folded
+  legend: (() => { try { return localStorage.getItem("arras-pypower.legend") === "1"; } catch (_) { return false; } })(), // legend open or folded (folded by default, issue #16)
   labels: null,        // style -> {bus, branch}: Sets of label keys (see loadLabels)
   map: (() => {
     const def = { imagery: false, roads: false, states: true, stateNames: true, counties: false, countyNames: false };
@@ -2789,8 +2789,8 @@ function renderLegend(res, style, sum) {
   }
 }
 
-// the legend folds to its title (saved in localStorage arras-pypower.legend) and is
-// hidden when the view draws nothing it explains (issue #8)
+// the legend folds to its title (saved in localStorage arras-pypower.legend; folded
+// until the user unfolds it, issue #16) and is hidden when the view draws nothing it explains (issue #8)
 function legendBox() {
   const box = $("#legend-box"), open = S.legend;
   box.hidden = !$("#legend").childElementCount;
