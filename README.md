@@ -4,7 +4,7 @@
 
 # arras-pypower
 
-The gridlabd `pypower` module for [Arras Energy](https://www.arras.energy/), implemented in Python for the [`arras`](https://github.com/arras-energy/arras) engine. Its objects describe a transmission or subtransmission network as PYPOWER case tables (buses, branches, generators, generator costs, DC lines), and users solve its power flow, or optimal power flow, at each time step of an `arras` simulation whenever its inputs change. Loads, powerplants, powerlines, transformers, shunts, and relays reduce detailed models to those tables; weather and geodata objects feed them; and Python functions in a controllers module can control loads, powerplants, relays, and SCADA points. The package provides the classes `bus`, `branch`, `dcline`, `gen`, `gencost`, `geodata`, `load`, `powerplant`, `powerline`, `relay`, `scada`, `shunt`, `transformer`, and `weather`, and the `pypower::` globals, as gridlabd's `module/pypower` publishes them. It reproduces the recordings of gridlabd's autotests value for value (see `src/pypower/_validate/README.md`).
+The gridlabd `pypower` module for [Arras Energy](https://www.arras.energy/), implemented in Python for the [`arras`](https://github.com/arras-energy/arras) engine. Its objects describe a transmission or subtransmission network as PYPOWER case tables (buses, branches, generators, generator costs, DC lines), and users solve its power flow, or optimal power flow, at each time step of an `arras` simulation whenever its inputs change. Loads, powerplants, powerlines, transformers, shunts, capacitors, condensers, relays, and switches reduce detailed models to those tables, each writing the case data in presync, before the solver runs, and reading the solution in postsync; weather and geodata objects feed them; and Python functions in a controllers module can control loads, powerplants, relays, and SCADA points. The package provides the classes `bus`, `branch`, `dcline`, `gen`, `gencost`, `geodata`, `load`, `powerplant`, `powerline`, `relay`, `scada`, `shunt`, `transformer`, and `weather`, and the `pypower::` globals, as gridlabd's `module/pypower` publishes them, and the classes `capacitor`, `condenser`, `dclinecost`, and `switch`, which gridlabd does not have. DC lines change the solution: the solver enables PYPOWER's `toggle_dcline()` extension, which gridlabd does not. It reproduces the recordings of gridlabd's autotests value for value (see `src/pypower/_validate/README.md`).
 
 ## Documentation
 
@@ -42,12 +42,12 @@ A model loads the module as gridlabd does, with `module pypower;`. A two-bus net
 (0.9741, 50.3)
 ```
 
-The classes are registered in gridlabd's order:
+The classes are registered in gridlabd's order, followed by the classes gridlabd does not have:
 
 ```python
 >>> import pypower
 >>> [oclass.name for oclass in pypower.classes()]
-['bus', 'branch', 'dcline', 'gen', 'gencost', 'geodata', 'load', 'powerplant', 'powerline', 'relay', 'scada', 'shunt', 'transformer', 'weather']
+['bus', 'branch', 'dcline', 'gen', 'gencost', 'geodata', 'load', 'powerplant', 'powerline', 'relay', 'scada', 'shunt', 'transformer', 'weather', 'capacitor', 'condenser', 'dclinecost', 'switch']
 ```
 
 The `powerflow` module of `arras` reads `pypower` objects too: a `substation` whose parent is a `pypower` `load` takes its voltage from the load and posts the distribution load to it.

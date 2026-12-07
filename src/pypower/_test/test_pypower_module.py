@@ -23,7 +23,8 @@ MODULES = ["pypower", "pypower.solver", "pypower.bus", "pypower.branch", "pypowe
     "pypower.weather"]
 
 CLASSES = ["bus", "branch", "dcline", "gen", "gencost", "geodata", "load", "powerplant",
-    "powerline", "relay", "scada", "shunt", "transformer", "weather"]
+    "powerline", "relay", "scada", "shunt", "transformer", "weather",
+    "capacitor", "condenser", "dclinecost", "switch"]
 
 LINE = [0.01, 0.1, 0.02, 0, 0, 0, 0, 0, 1, -360, 360]
 
@@ -59,7 +60,8 @@ def test_readme():
 
 def test_load():
     """GLM `module pypower;` registers the module with its solvers, its
-    classes in gridlabd's order, and its globals"""
+    classes in gridlabd's order followed by those gridlabd does not have
+    (decision 1.12), and its globals"""
     m = Model()
     m.read_glm("module pypower;\n")
     assert [x.name for x in pypower.classes()] == CLASSES

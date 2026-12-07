@@ -5,9 +5,10 @@
 The `pypower` package implements the gridlabd `pypower` module in Python.
 Its objects describe a transmission or subtransmission network as
 PYPOWER's case tables (buses, branches, generators, generator costs, DC
-lines), with model objects that reduce detailed models to those tables
-(loads, powerplants, powerlines, transformers, shunts, relays), weather
-and geodata inputs, and SCADA points. During an `arras.runner.Runner`
+lines, DC line costs), with model objects that reduce detailed models to
+those tables (loads, powerplants, powerlines, transformers, shunts,
+capacitors, condensers, relays, switches), weather and geodata inputs,
+and SCADA points. During an `arras.runner.Runner`
 simulation, users solve the network with PYPOWER's power flow (or optimal
 power flow) whenever its inputs change, and can control loads,
 powerplants, relays, and the solver data from Python functions in a
@@ -68,6 +69,28 @@ Classes
 | `shunt` | `pypower.shunt.Shunt` | voltage-controlled shunt on a bus |
 | `transformer` | `pypower.transformer.Transformer` | transformer parameters of a branch |
 | `weather` | `pypower.weather.Weather` | weather values for powerplant derating |
+| `capacitor` | `pypower.capacitor.Capacitor` | switched capacitor bank on a bus, with voltage control (decision 1.12) |
+| `condenser` | `pypower.condenser.Condenser` | synchronous condenser on a generator (decision 1.12) |
+| `dclinecost` | `pypower.dclinecost.Dclinecost` | PYPOWER DC line cost (OPF, decision 1.12) |
+| `switch` | `pypower.switch.Switch` | manually operated switch on a branch (decision 1.12) |
+
+The first 14 classes are gridlabd's, in its registration order; the last
+four have no gridlabd equivalent (decision 1.12).
+
+The model objects (all classes but the five case tables `bus`, `branch`,
+`gen`, `gencost`, `dcline`, and the inputs `geodata`, `scada`, `weather`)
+update the case data in the same events (decision 1.13):
+
+| Event | Use |
+| ----- | --- |
+| `precommit` | inputs from external sources: the object's own inputs are read and checked |
+| `presync` | state changes to other objects: the case data of the parent is written, before the solver runs in the module's `sync` |
+| `postsync` | state changes from other objects: the solution is read into the object's outputs; a control decision that changes the case data asks to iterate |
+| `commit` | outputs to external targets: accumulated values (energy, costs, operations) |
+
+The object controllers of `load`, `powerplant`, and `relay` run in `sync`,
+where they can make the time step iterate; what they change reaches the
+case data at the next presync.
 
 Globals
 -------
@@ -138,14 +161,15 @@ During a run, the module is expected to:
    if any, then ask for an event at most `maximum_timestep` later and at
    the next multiple of `opf_update_interval`;
 4. at each sync (after the objects' syncs), send the bus, branch, gen,
-   gencost, and dcline values that changed by more than
+   gencost, dcline, and dclinecost values that changed by more than
    `solver_update_resolution`, call the controllers' `on_sync(data)`, if
    any, and run the solver (`pypower.solver.solver()`) the first time and
    whenever an input that matters changed; then copy the solution back:
    bus `Vm`, `Va` (and the OPF multipliers when the OPF results are
    received), branch `current` and `loss`, generator `Pg`, `Qg`, `apf`
    (or the setpoints of generators with powerplants when the OPF results
-   are received), `pypower::total_loss` and
+   are received), DC line `flow_from` and `flow_to` (and the OPF
+   multipliers when the OPF results are received), `pypower::total_loss` and
    `pypower::generation_shortfall`; when a value changed, ask to run again
    at once, else at the controller's time or `maximum_timestep` later;
 5. on solver failure, set `solver_status` to `FAILED` and stop the run
@@ -175,7 +199,7 @@ Examples
     >>> m = Model()
     >>> m.read_glm("module pypower { solver_method GS; }\\n")
     >>> [oclass.name for oclass in pypower.classes()]
-    ['bus', 'branch', 'dcline', 'gen', 'gencost', 'geodata', 'load', 'powerplant', 'powerline', 'relay', 'scada', 'shunt', 'transformer', 'weather']
+    ['bus', 'branch', 'dcline', 'gen', 'gencost', 'geodata', 'load', 'powerplant', 'powerline', 'relay', 'scada', 'shunt', 'transformer', 'weather', 'capacitor', 'condenser', 'dclinecost', 'switch']
     >>> m.globals.get("pypower::solver_method"), m.globals.get("pypower::baseMVA")
     ('GS', '+100 MVA')
     >>> Class.reset()
@@ -231,7 +255,11 @@ Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
    (arras-energy/gridlabd#414).
 4. A Python exception in a controller is written as one error line;
    gridlabd prints the traceback (`PyErr_Print()`).
-5. See each class's module for the differences that remain.
+5. The classes `capacitor`, `condenser`, `dclinecost`, and `switch` are
+   not gridlabd's (decision 1.12); the model objects update the case data
+   in the events of decision 1.13, and DC lines are solved with
+   PYPOWER's `toggle_dcline()` (decision 1.14).
+6. See each class's module for the differences that remain.
 
 References
 ----------
@@ -265,11 +293,17 @@ from .scada import Scada
 from .shunt import Shunt
 from .transformer import Transformer
 from .weather import Weather
+from .capacitor import Capacitor
+from .condenser import Condenser
+from .dclinecost import Dclinecost
+from .switch import Switch
 from . import solver
 
 CLASSES = (Bus, Branch, Dcline, Gen, Gencost, Geodata, Load, Powerplant, Powerline, Relay, Scada,
-    Shunt, Transformer, Weather)
-"""Behavior of each class of the module, in gridlabd's registration order"""
+    Shunt, Transformer, Weather, Capacitor, Condenser, Dclinecost, Switch)
+"""Behavior of each class of the module: gridlabd's classes in its
+registration order, then the classes gridlabd does not have (decision
+1.12)"""
 
 GLOBALS: tuple[tuple[str,Any,str,dict[str,Any]],...] = (
     ("message_flags", None, "set", {"keywords": MESSAGE_FLAGS, "description": "module message control flags"}),
@@ -311,9 +345,10 @@ default, type, and `Globals.create()` options"""
 
 __all__ = ["PypowerError", "Bus", "Branch", "Dcline", "Gen", "Gencost", "Geodata", "Load",
     "Powerplant", "Powerline", "Relay", "Scada", "Shunt", "Transformer", "Weather",
-    "load", "classes", "init", "precommit", "presync", "sync", "postsync", "commit",
+    "Capacitor", "Condenser", "Dclinecost", "Switch", "load", "classes", "init", "precommit", "presync", "sync", "postsync", "commit",
     "bus", "branch", "dcline", "gen", "gencost", "geodata", "powerplant", "powerline", "relay",
-    "scada", "shunt", "transformer", "weather", "solver", "editor"]
+    "scada", "shunt", "transformer", "weather", "capacitor", "condenser", "dclinecost", "switch",
+    "solver", "editor"]
 
 def load(model:Any) -> None:
     """Load the module into a model (the `arras.modules` entry point that

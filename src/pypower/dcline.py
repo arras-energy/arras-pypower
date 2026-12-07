@@ -26,7 +26,9 @@ Syntax
     }
 
 The OPF multipliers `mu_Pmin`, `mu_Pmax`, `mu_Qminf`, `mu_Qmaxf`,
-`mu_Qmint`, `mu_Qmaxt` ($/MW) are also published, and the module globals
+`mu_Qmint`, `mu_Qmaxt` ($/MW), the solved flows `flow_from` and `flow_to`
+(MVA, into the line at its 'from' end and out of it at its 'to' end) are
+also published, and the module globals
 `pypower::default_dcline_loss0` (MW, 0) and
 `pypower::default_dcline_loss1` (MW/MW, 0.05).
 
@@ -39,29 +41,42 @@ expected to:
 1. refuse a `from` or `to` object that is missing or not a pypower bus,
    and take `fbus` and `tbus` from the buses as a branch does;
 2. at initialization, when both `Sfrom` and `Sto` have positive real
-   parts, infer `loss1` from them (`(Sto.real+loss0)/Sfrom.real`, or the
+   parts, infer `loss1` from them (`1-(Sto.real+loss0)/Sfrom.real`, or the
    reverse when `Sto` is larger) when `loss1` is 0, or warn and fix the
    line output when the given `loss1` differs from it by more than 1e-6;
    when `loss1` is 0 and cannot be inferred, warn and use the default
    loss globals; otherwise fix the line output;
-3. fix the line output at each precommit: an `OUT` line carries nothing;
-   with `control TO`, `Sfrom = Sto/(1-loss1) + loss0` limited to
-   `Pmin..Pmax` (real) and `Qminf..Qmaxf` (imaginary), then
+3. fix the line output at each precommit (its inputs): an `OUT` line
+   carries nothing; with `control TO`, `Sfrom = Sto/(1-loss1) + loss0`
+   limited to `Pmin..Pmax` (real) and `Qminf..Qmaxf` (imaginary), then
    `Sto = Sfrom (1-loss1) - loss0`; with `control FROM`, the same from the
-   other end.
+   other end;
+4. receive `flow_from` and `flow_to` from each solution (`PF+jQF` and
+   `PT+jQT` of PYPOWER's DC line results), and the multipliers from each
+   OPF solution.
 
-PYPOWER's `runpf()` and `runopf()` ignore DC line data unless its
-`toggle_dcline()` extension is enabled, which the module does not do, so
-DC lines do not change the solution (as in gridlabd).
+The solver enables PYPOWER's `toggle_dcline()` extension whenever the
+case has DC lines (decision 1.14), which models each in-service line as a
+pair of generators at its buses, makes those buses PV buses held at
+`Vfrom` and `Vto`, and, in a power flow, fixes the flow at `Sfrom.real`;
+in an OPF, the flow is dispatched within `Pmin..Pmax` at the cost of its
+`dclinecost`, if any.
+
+Events
+------
+
+| Event | Does |
+| ----- | ---- |
+| `precommit` | fixes the line output from its inputs |
 
 Caveats
 -------
 
 - With `control FROM`, `Sto` is limited with `Pmin`, `Pmax`, `Qminf`,
   and `Qmaxf`, the limits of the 'from' end, as gridlabd does.
-- The OPF multipliers are received from columns 17 to 22 of the DC line
-  rows of the result, which are the rows sent, because PYPOWER does not
-  compute them without `toggle_dcline()`; they keep their values.
+- `toggle_dcline()` recomputes the 'to' end flow from the 'from' end flow
+  and the losses, so `flow_to.real` is `flow_from.real (1-loss1) - loss0`
+  whatever `Sto` is.
 
 Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
 -----------------------------------------------------------------
@@ -70,6 +85,19 @@ Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
    gridlabd sends `mu_Pmin` in column 17 and `mu_Pmax` in 18 but receives
    `mu_Pmax` from 17 and `mu_Pmin` from 18, so each OPF time step swaps
    them (arras-energy/gridlabd#412).
+2. DC lines change the solution: the solver enables `toggle_dcline()`
+   (decision 1.14), and the flows of columns 3 to 6 are sent in PYPOWER's
+   order (`PF`, `PT`, `QF`, `QT`, from `Sfrom.real`, `Sto.real`,
+   `Sfrom.imag`, `Sto.imag`). gridlabd sends `PF`, `QF`, `PT`, `QT`, and
+   PYPOWER ignores the rows without `toggle_dcline()`.
+3. The solved flows `flow_from` and `flow_to` are published (decision
+   1.13).
+4. `loss1` is inferred as the loss fraction `1-(Sto.real+loss0)/Sfrom.real`
+   that the line output (3 above) and PYPOWER use; gridlabd infers its
+   complement `(Sto.real+loss0)/Sfrom.real`, so a line given `Sfrom` and
+   `Sto` and no `loss1` loses most of its flow, and a PYPOWER case's
+   consistent `loss1` is reported as inconsistent and its output changed.
+   This was harmless while DC lines did not change the solution (2).
 
 References
 ----------
@@ -80,7 +108,7 @@ References
 from typing import Any
 
 from ._base import PypowerClass, prop, keywords, msg
-from ._common import (TS_NEVER, MODULE, fdiv, global_value, isa, ref, get_double, get_complex, get_int,
+from ._common import (TS_NEVER, MODULE, fdiv, object_state, global_value, isa, ref, get_double, get_complex, get_int,
     set_double, set_complex, set_int, notation)
 
 DS_OUT, DS_IN = 0, 1
@@ -117,8 +145,15 @@ class Dcline(PypowerClass):
         ("mu_Qmaxt[$/MW]", "double", prop("Kuhn-Tucker multiplier on upper VAr limit at 'to' bus", flags="OUTPUT")),
         ("control", "enumeration", prop("Control point at which power flow is regulated", "TO",
             keywords=keywords(("FROM", CP_FROM), ("TO", CP_TO)))),
+        ("flow_from[MVA]", "complex", prop("solved flow into the line at its 'from' end (MVA)", flags="OUTPUT")),
+        ("flow_to[MVA]", "complex", prop("solved flow out of the line at its 'to' end (MVA)", flags="OUTPUT")),
     )
     EVENTS = ("init", "precommit")
+
+    @classmethod
+    def state(cls, model:Any, name:str) -> dict[str,Any]:
+        """State of a DC line: `cost` (name of its dclinecost or `None`)"""
+        return object_state(model, name, lambda: {"cost": None})
 
     @classmethod
     def init(cls, model:Any, name:str, t:int) -> bool|int: # pylint: disable=unused-argument
@@ -167,12 +202,13 @@ class Dcline(PypowerClass):
         return TS_NEVER
 
 def calculate_loss(model:Any, name:str, constant:float) -> float:
-    """`dcline::calculate_loss()`"""
+    """`dcline::calculate_loss()`, as the loss fraction that `update()` and
+    PYPOWER use (gridlabd returns its complement, the efficiency)"""
     sfrom, sto = get_complex(model, name, "Sfrom"), get_complex(model, name, "Sto")
     if sto.real < sfrom.real:
-        return fdiv(sto.real+constant, sfrom.real)
+        return 1 - fdiv(sto.real+constant, sfrom.real)
     if sfrom.real < sto.real:
-        return fdiv(sfrom.real+constant, sto.real)
+        return 1 - fdiv(sfrom.real+constant, sto.real)
     return get_double(model, name, "loss1")
 
 def update(model:Any, name:str) -> None:

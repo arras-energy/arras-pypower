@@ -56,8 +56,9 @@ dispatchable: it adds its output and capacity to the generator. Given a
 model, a powerplant is expected to:
 
 1. refuse a parent that is missing or is neither a pypower bus nor a
-   pypower gen; on a generator, register with it (and warn when it has a
-   storage capacity, which cannot be dispatched);
+   pypower gen, and a generator that has a condenser; on a generator,
+   register with it (and warn when it has a storage capacity, which cannot
+   be dispatched);
 2. find the `gencost` object whose parent is its parent, if any, and the
    `controller` function (as a `load` does); make a negative `ramp_rate`
    positive with a warning; warn when a fuel that burns has no variable
@@ -65,22 +66,22 @@ model, a powerplant is expected to:
 3. with a `weather` object and nonzero `derating` and `Tcutoff`, refuse a
    weather object that is not a pypower weather object, a `Tcutoff` not
    above `Tnominal`, and a negative `derating`;
-4. at each precommit, unless `OFFLINE`: after its first time, take the
-   generator's output as its setpoint `S` (its OPF setpoints `Ps`, `Qs`
-   when the OPF is not enabled, its `Pg`, `Qg` when it is), move `Pg` and
-   `Qg` toward `S` by at most `ramp_rate` per minute (or set them to `S`
-   without a ramp rate), and, with a storage capacity, add the energy
-   charged (`S.real` limited to `charging_capacity`, times the hours since
-   the last precommit and `storage_efficiency`) to `state_of_charge`
-   (limited to 0..1); then derate the capacity `operating_capacity` by
-   `derating` per degree of the weather's `Td` above `Tnominal` (0 above
-   `Tcutoff`), and post its costs to its gencost (`POLYNOMIAL`, startup and
-   shutdown costs, and `scarcity_cost,variable_cost,fixed_cost`);
-5. at each presync, unless `OFFLINE`, add the derated capacity and the
-   change of `Pg` and `Qg` since its last presync to the generator (which
-   sets its reactive limits), or subtract `Pg` and `Qg` from the bus's
-   demand; an `OFFLINE` powerplant removes the output it added to its
-   generator;
+4. at each precommit (its inputs), unless `OFFLINE`: after its first
+   time, take as its setpoint `S` the generator setpoint captured at the
+   last postsync (on a generator), move `Pg` and `Qg` toward `S` by at
+   most `ramp_rate` per minute (or set them to `S` without a ramp rate),
+   and, with a storage capacity, add the energy charged (`S.real` limited
+   to `charging_capacity`, times the hours since the last precommit and
+   `storage_efficiency`) to `state_of_charge` (limited to 0..1);
+5. at each presync (the case data of its parent), unless `OFFLINE`:
+   derate the capacity `operating_capacity` by `derating` per degree of
+   the weather's `Td` above `Tnominal` (0 above `Tcutoff`), post its costs
+   to its gencost (`POLYNOMIAL`, startup and shutdown costs, and
+   `scarcity_cost,variable_cost,fixed_cost`), and add the derated capacity
+   and the change of `Pg` and `Qg` since its last presync to the generator
+   (which sets its reactive limits), or subtract `Pg` and `Qg` from the
+   bus's demand; an `OFFLINE` powerplant removes the output it added to
+   its generator;
 6. at each sync, call its controller, if any, as
    `controller(NAME, city=, state=, zipcode=, country=, naics_code=,
    naics_description=, plant_code=, generator=, fuel=,
@@ -89,12 +90,27 @@ model, a powerplant is expected to:
    t=, Pg=, Qg=, gen_cf=)` (`Vm` and `Va` only on a bus) and set the
    properties it returns, as a load does; its `t` is the time of the next
    event;
-7. at each commit, add to `total_cost` the startup cost (times
+7. at each postsync (the solution), unless `OFFLINE`, on a generator,
+   capture the generator's setpoint (its OPF setpoints `Ps`, `Qs` when the
+   OPF is not enabled, its `Pg`, `Qg` when it is) and the capacity factor
+   `operating_capacity/Pmax` of the generator, for the next precommit;
+8. at each commit, add to `total_cost` the startup cost (times
    `operating_capacity`) when its output starts, the shutdown cost (times
    `operating_capacity`) when it stops, and the fixed, variable, and
    scarcity costs of the energy of the previous output over the hours
    since the previous commit; with `pypower::with_emissions`, add
    `emissions_rate` times that energy to `total_emissions`.
+
+Events
+------
+
+| Event | Does |
+| ----- | ---- |
+| `precommit` | ramps the output to the setpoint, charges the storage |
+| `presync` | derates the capacity; writes the gencost, generator, or bus case data |
+| `sync` | calls the controller |
+| `postsync` | captures the generator setpoint and capacity factor |
+| `commit` | accumulates costs and emissions |
 
 Caveats
 -------
@@ -128,6 +144,13 @@ Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
    (0, see 3) at each commit.
 5. A controller exception is written as one error line (gridlabd prints
    the Python traceback).
+6. The derating and the costs are written in presync, at each iteration,
+   and the generator setpoint and capacity factor are read in postsync
+   and applied at the next precommit; gridlabd does all three in
+   precommit (decision 1.13). The derating therefore uses the `Td` of the
+   current time step whatever the order in which the weather and the
+   powerplant were created, and a controllers module's `on_precommit`
+   sees the gencost values of the previous time step.
 
 References
 ----------
@@ -167,7 +190,7 @@ class Powerplant(PypowerClass):
     """Behavior of class `powerplant`"""
 
     NAME = "powerplant"
-    PASSCONFIG = "PRETOPDOWN|BOTTOMUP|AUTOLOCK|OBSERVER"
+    PASSCONFIG = "PRETOPDOWN|BOTTOMUP|POSTTOPDOWN|AUTOLOCK|OBSERVER"
     PROPERTIES = (
         ("city", "char32", prop("City in which powerplant is located")),
         ("county", "char32", prop("County in which powerplant is located")),
@@ -209,7 +232,7 @@ class Powerplant(PypowerClass):
         ("Tcutoff[degC]", "double", prop("powerplant cutoff temperature (degC)")),
         ("weather", "object", prop("weather object")),
     )
-    EVENTS = ("init", "precommit", "presync", "sync", "commit")
+    EVENTS = ("init", "precommit", "presync", "sync", "postsync", "commit")
 
     @classmethod
     def state(cls, model:Any, name:str) -> dict[str,Any]:
@@ -217,10 +240,11 @@ class Powerplant(PypowerClass):
         generator), `last_t` (last precommit), `last_commit`, `last_Sm`
         (output magnitude at the last commit), `gen_cf`, `weather`,
         `costobj`, `pmax` (derated capacity), `added` (output added to the
-        generator)"""
+        generator), `captured` (the generator setpoint and capacity factor
+        read in postsync, or `None`)"""
         return object_state(model, name, lambda: {"controller": None, "is_dynamic": False, "last_t": 0,
             "last_commit": None, "last_Sm": 0.0, "gen_cf": 1.0, "weather": None, "costobj": None, "pmax": 0.0,
-            "added": (0.0, 0.0)})
+            "added": (0.0, 0.0), "captured": None})
 
     @classmethod
     def init(cls, model:Any, name:str, t:int) -> bool: # pylint: disable=unused-argument
@@ -233,6 +257,9 @@ class Powerplant(PypowerClass):
             out.error("powerplant must have a bus or gen parent")
             return False
         if isa(model, parent, "gen"):
+            if Gen.state(model, parent)["condenser"] is not None:
+                out.error(f"generator '{parent}' is a condenser and cannot have a powerplant")
+                return False
             state["is_dynamic"] = True
             add_powerplant(model, parent, name)
             if get_double(model, name, "storage_capacity") > 0:
@@ -282,22 +309,18 @@ class Powerplant(PypowerClass):
 
     @classmethod
     def precommit(cls, model:Any, name:str, t:int) -> int:
-        """`powerplant::precommit()`"""
-        # pylint: disable=too-many-locals,too-many-branches,too-many-statements
+        """`powerplant::precommit()` without the derating and the costs
+        (moved to presync) and with the generator setpoint captured in
+        postsync: ramp the output to the setpoint and charge the storage"""
+        # pylint: disable=too-many-locals
         if get_int(model, name, "status") == GS_OFFLINE:
             return TS_NEVER
         out = msg(model, name)
         state = cls.state(model, name)
         if state["last_t"] > 0:
             setpoint = get_complex(model, name, "S")
-            if state["is_dynamic"]:
-                parent = parent_of(model, name)
-                state["gen_cf"] = fdiv(get_double(model, name, "operating_capacity"), get_double(model, parent, "Pmax"))
-                if global_value(model, f"{MODULE}::enable_opf"):
-                    setpoint = complex(get_double(model, parent, "Pg"), get_double(model, parent, "Qg"))
-                else:
-                    gen = Gen.state(model, parent)
-                    setpoint = complex(gen["Ps"], gen["Qs"])
+            if state["is_dynamic"] and state["captured"] is not None:
+                setpoint, state["gen_cf"] = state["captured"]
                 set_complex(model, name, "S", setpoint)
             pg, qg = get_double(model, name, "Pg"), get_double(model, name, "Qg")
             ramp = get_double(model, name, "ramp_rate")
@@ -326,6 +349,20 @@ class Powerplant(PypowerClass):
                 else:
                     set_double(model, name, "state_of_charge", total/capacity)
         state["last_t"] = t
+        return TS_NEVER
+
+    @classmethod
+    def presync(cls, model:Any, name:str, t:int) -> int: # pylint: disable=unused-argument
+        """`powerplant::presync()` with the derating and the costs of
+        `powerplant::precommit()`: write the capacity, output, and costs to
+        the case data"""
+        state = cls.state(model, name)
+        parent = parent_of(model, name)
+        if get_int(model, name, "status") == GS_OFFLINE:
+            if state["is_dynamic"] and state["added"] != (0.0, 0.0):
+                add_output(model, parent, -state["added"][0], -state["added"][1])
+                state["added"] = (0.0, 0.0)
+            return TS_NEVER
         pmax = get_double(model, name, "operating_capacity")
         weather = state["weather"]
         if weather is not None:
@@ -335,7 +372,7 @@ class Powerplant(PypowerClass):
                     pmax = 0.0
                 else:
                     pmax = max(pmax*(1 - (td - tnominal)*get_double(model, name, "derating")), 0.0)
-                out.verbose(f"powerplant rating at {td:.1f} degC is {pmax:.1f} MW")
+                msg(model, name).verbose(f"powerplant rating at {td:.1f} degC is {pmax:.1f} MW")
         state["pmax"] = pmax
         cost = state["costobj"]
         if cost is not None:
@@ -343,18 +380,6 @@ class Powerplant(PypowerClass):
             set_double(model, cost, "startup", get_double(model, name, "startup_cost"))
             set_double(model, cost, "shutdown", get_double(model, name, "shutdown_cost"))
             set_text(model, cost, "costs", f"{get_double(model, name, 'scarcity_cost'):f},{get_double(model, name, 'variable_cost'):f},{get_double(model, name, 'fixed_cost'):f}")
-        return TS_NEVER
-
-    @classmethod
-    def presync(cls, model:Any, name:str, t:int) -> int: # pylint: disable=unused-argument
-        """`powerplant::presync()`: add the output to the parent"""
-        state = cls.state(model, name)
-        parent = parent_of(model, name)
-        if get_int(model, name, "status") == GS_OFFLINE:
-            if state["is_dynamic"] and state["added"] != (0.0, 0.0):
-                add_output(model, parent, -state["added"][0], -state["added"][1])
-                state["added"] = (0.0, 0.0)
-            return TS_NEVER
         pg, qg = get_double(model, name, "Pg"), get_double(model, name, "Qg")
         if state["is_dynamic"]:
             last_pg, last_qg = state["added"]
@@ -364,6 +389,21 @@ class Powerplant(PypowerClass):
         else:
             set_double(model, parent, "Pd", get_double(model, parent, "Pd") - pg)
             set_double(model, parent, "Qd", get_double(model, parent, "Qd") - qg)
+        return TS_NEVER
+
+    @classmethod
+    def postsync(cls, model:Any, name:str, t:int) -> int: # pylint: disable=unused-argument
+        """Capture the generator's setpoint and capacity factor from the
+        solution (applied at the next precommit)"""
+        state = cls.state(model, name)
+        if state["is_dynamic"] and get_int(model, name, "status") != GS_OFFLINE:
+            parent = parent_of(model, name)
+            if global_value(model, f"{MODULE}::enable_opf"):
+                setpoint = complex(get_double(model, parent, "Pg"), get_double(model, parent, "Qg"))
+            else:
+                gen = Gen.state(model, parent)
+                setpoint = complex(gen["Ps"], gen["Qs"])
+            state["captured"] = (setpoint, fdiv(get_double(model, name, "operating_capacity"), get_double(model, parent, "Pmax")))
         return TS_NEVER
 
     @classmethod

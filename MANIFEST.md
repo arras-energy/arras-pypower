@@ -15,7 +15,8 @@ adds, moves, or deletes a file.
 
 ## Task index
 
-- Change a class's properties or behavior: the class module (`src/pypower/<class>.py`), its docstring; tests in `src/pypower/_test/test_pypower_classes.py`, registration in `test_pypower_module.py`
+- Change a class's properties or behavior: the class module (`src/pypower/<class>.py`), its docstring; tests in `src/pypower/_test/test_pypower_classes.py` (gridlabd's classes) or `test_pypower_ancillary.py` (`capacitor`, `condenser`, `dclinecost`, `switch`, and the event rule of decision 1.13), registration in `test_pypower_module.py`
+- Change the event in which a model object updates the case data: decision 1.13 (`precommit` inputs, `presync` writes to other objects, `postsync` reads from them, `commit` outputs), the class module's Events table and Differences from gridlabd
 - Change the data exchange with PYPOWER or the module solvers: `src/pypower/_module.py` (decision 11.4); the PYPOWER call: `src/pypower/solver.py`
 - Change PYPOWER itself: `eudoxys/pypower8`, a dependency (decision 1.11); its DC line modules are tested here in `src/pypower/_test/test_pypower_dcline.py`, and the rest through the solver
 - Change the value helpers (`get_double()`, `set_complex()`, ...): in `arras-energy/arras` (`src/arras/_values.py`; decisions 1.1, 1.2)
@@ -39,7 +40,7 @@ adds, moves, or deletes a file.
 | `src/pypower/branch.py` | `Branch`: class `branch`; autosizing | tested by `_test/test_pypower_classes.py` |
 | `src/pypower/dcline.py` | `Dcline`: class `dcline` | tested by `_test/test_pypower_classes.py` |
 | `src/pypower/gen.py` | `Gen`: class `gen` | tested by `_test/test_pypower_classes.py` |
-| `src/pypower/gencost.py` | `Gencost`: class `gencost` | tested by `_test/test_pypower_classes.py` |
+| `src/pypower/gencost.py` | `Gencost`: class `gencost`; cost model `check()` and `evaluate()` (also for `dclinecost`) | tested by `_test/test_pypower_classes.py`, `test_pypower_ancillary.py` |
 | `src/pypower/geodata.py` | `Geodata`: class `geodata`; `geocode_decode()` | tested by `_test/test_pypower_classes.py`, `test_pypower_module.py` |
 | `src/pypower/load.py` | `Load`: class `load` | read by `arras`'s `powerflow.substation`; tested by `_test/test_pypower_classes.py` |
 | `src/pypower/powerplant.py` | `Powerplant`: class `powerplant` | tested by `_test/test_pypower_classes.py` |
@@ -49,6 +50,10 @@ adds, moves, or deletes a file.
 | `src/pypower/shunt.py` | `Shunt`: class `shunt` | tested by `_test/test_pypower_classes.py` |
 | `src/pypower/transformer.py` | `Transformer`: class `transformer` | tested by `_test/test_pypower_classes.py` |
 | `src/pypower/weather.py` | `Weather`: class `weather` | tested by `_test/test_pypower_classes.py` |
+| `src/pypower/capacitor.py` | `Capacitor`: class `capacitor` (decision 1.12) | tested by `_test/test_pypower_ancillary.py` |
+| `src/pypower/condenser.py` | `Condenser`: class `condenser` (decision 1.12) | tested by `_test/test_pypower_ancillary.py` |
+| `src/pypower/dclinecost.py` | `Dclinecost`: class `dclinecost` (decision 1.12) | tested by `_test/test_pypower_ancillary.py` |
+| `src/pypower/switch.py` | `Switch`: class `switch` (decision 1.12) | tested by `_test/test_pypower_ancillary.py` |
 | `src/pypower/solver.py` | `solver()`: the PYPOWER call, saved cases | uses `pypower8`; tested by `_test/test_pypower_module.py` |
 | `src/pypower/_module.py` | module state, solvers, data exchange | private; tested through every test |
 | `src/pypower/_controller.py` | object controllers | private; tested by `_test/test_pypower_controllers.py` |

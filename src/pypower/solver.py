@@ -3,7 +3,7 @@
 
 `solver(pf_case)` runs PYPOWER's power flow (`runpf()`) or optimal power
 flow (`runopf()`) on the case data that the module collects from the
-`bus`, `branch`, `gen`, `gencost`, and `dcline` objects, and returns the
+`bus`, `branch`, `gen`, `gencost`, `dcline`, and `dclinecost` objects, and returns the
 case data with the solution, as gridlabd's `gridlabd.pypower_solver.solver()`
 does (`module/pypower/pypower_solver.py`). The module calls it from its
 `sync` solver; users do not normally call it.
@@ -18,13 +18,14 @@ Arguments
 ---------
 - `pf_case`: `dict` of case data and options: `version`, `baseMVA`,
   `bus`, `branch`, `gen` (lists of rows), optionally `gencost` (rows of
-  `[model, startup, shutdown, "c1,c2,..."]`) and `dcline`, and the options
+  `[model, startup, shutdown, "c1,c2,..."]`), `dcline`, and `dclinecost`
+  (rows as `gencost`'s, one per DC line), and the options
   in `OPTIONS`; keys named as PYPOWER options (`ppoption()`) override them
 
 Returns
 -------
-- `dict`: `pf_case` with `bus`, `branch`, and the rows of the in-service
-  generators of `gen` replaced by the solution
+- `dict`: `pf_case` with `bus`, `branch`, `dcline` (when given), and the
+  rows of the in-service generators of `gen` replaced by the solution
 - `False`: the solver failed and `stop_on_failure` is true, or an
   exception was caught (its message is written to `stderr` as
   `EXCEPTION [FILE@LINE]: TYPE - MESSAGE`)
@@ -45,21 +46,24 @@ Given `pf_case`, `solver()` is expected to:
 3. pass PYPOWER only the generators whose status (column 7) is 1, and the
    cost rows of those generators, with `NCOST` the number of coefficients
    (polynomial) or of `x,y` points (piecewise linear), padded with zeros
-   to the longest row;
-4. raise (and so return `False`) when no bus is of type REF or PV, when
+   to the longest row; with `gencost` and DC lines, pass the `dclinecost`
+   rows too, built the same way;
+4. when DC lines are given, enable PYPOWER's `toggle_dcline()` extension
+   (decision 1.14), which models each in-service line as two generators;
+5. raise (and so return `False`) when no bus is of type REF or PV, when
    `gencost` is given empty, or when a piecewise linear cost is not two or
    more `x,y` points;
-5. run `runopf()` when `gencost` is given, else `runpf()`;
-6. when `save_case` is true, write the case data before the solution
+6. run `runopf()` when `gencost` is given, else `runpf()`;
+7. when `save_case` is true, write the case data before the solution
    (`MODELNAME_casedata.FORMAT`) and the solution
    (`MODELNAME_results.FORMAT` and `MODELNAME_results_solver.json`), where
    `FORMAT` is `save_format` (`csv`: one file per table,
    `MODELNAME_casedata_bus.csv`, ...; `json`; `py`: the Python text of the
    data);
-7. when the solver fails, write the solution and the diagnostics
+8. when the solver fails, write the solution and the diagnostics
    `MODELNAME_failed.txt` (generation, branch flow, and bus voltage limit
    violations), and return `False` if `stop_on_failure` is true;
-8. when an exception is caught, write the case data to
+9. when an exception is caught, write the case data to
    `MODELNAME_exception.FORMAT`, write the exception line, and return
    `False`.
 
@@ -97,8 +101,8 @@ Caveats
   MATPOWER 8.1 power flow and OPF with the module names, signatures, and
   result dicts of PYPOWER 5.1.16 (the version gridlabd pins). Its import
   name is not `pypower`, which is this package's.
-- `dcline` data is passed to PYPOWER, which ignores it without the
-  `toggle_dcline()` extension (as in gridlabd).
+- `toggle_dcline()` warns (on `stderr`) when a DC line's loss can be
+  negative within its flow limits.
 
 Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
 -----------------------------------------------------------------
@@ -128,6 +132,10 @@ Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
    fails. Cost rows of different lengths (piecewise linear and
    polynomial, or polynomials of different orders) are padded with zeros;
    gridlabd builds a ragged array, which numpy 2 refuses.
+6. DC lines change the solution: `toggle_dcline()` is enabled whenever
+   DC lines are given, the `dclinecost` rows are passed to the OPF, and
+   the solved DC line rows are returned (decision 1.14). gridlabd passes
+   the `dcline` rows, which PYPOWER ignores.
 
 References
 ----------
@@ -152,6 +160,7 @@ from numpy import array
 from pypower8.ppoption import ppoption
 from pypower8.runpf import runpf
 from pypower8.runopf import runopf
+from pypower8.toggle_dcline import toggle_dcline
 
 OPTIONS: dict[str,Any] = {
     "save_case": False,
@@ -180,6 +189,7 @@ CSV_HEADERS = {
     "branch" : "fbus,tbus,r,x,b,rateA,rateB,rateC,ratio,angle,status,angmin,angmax,Pfrom,Qfrom,Pto,Qto,mu_Sfrom,mu_Sto,mu_angmin,mu_angmax",
     "gen" : "bus,Pg,Qg,Qmax,Qmin,Vg,mBase,status,Pmax,Pmin,Pc1,Pc2,Qc1min,Qc1max,Qc2min,Qc2max,ramp_agc,ramp_10,ramp_30,ramp_q,apf,mu_Pmax,mu_Pmin,mu_Qmax,mu_Qmin",
     "gencost" : "model,startup,shutdown,parameters",
+    "dclinecost" : "model,startup,shutdown,parameters",
     "dcline" : "fbus,tbus,status,Pf,Pt,Qf,Qt,Vf,Vt,Pmin,Pmax,Qminf,Qmaxf,Qmint,Qmaxt,mu_Pmin,mu_Pmax,mu_Qminf,mu_Qmaxf,mu_Qmint,mu_Qmaxt,mu_mu_Pmin",
 }
 """Column names of the CSV case files"""
@@ -261,7 +271,7 @@ def write_case(data:dict, filename:str, diagnostics:bool=True) -> None:
             json.dump(result, fh, indent=2)
     elif ext == ".csv":
         for key, value in data.items():
-            if key in ["bus", "branch", "gen", "gencost", "dcline"]:
+            if key in ["bus", "branch", "gen", "gencost", "dcline", "dclinecost"]:
                 with open(f"{name}_{key}.csv", "w", encoding="utf-8", newline="") as fh:
                     writer = csv.writer(fh, lineterminator="\r\n")
                     writer.writerow(CSV_HEADERS[key].split(','))
@@ -471,6 +481,8 @@ def _solve(pf_case:dict) -> dict|bool|None:
             if debug and verbose:
                 print("")
                 sys.stderr.write(_debug_tables(casedata, genmap, "gencost"))
+            if 'dclinecost' in pf_case and len(casedata.get('dcline', [])) > 0:
+                casedata['dclinecost'] = _costs(pf_case['dclinecost'])
 
         if debug and verbose and 'dcline' in casedata:
             print("")
@@ -478,6 +490,9 @@ def _solve(pf_case:dict) -> dict|bool|None:
 
         if opts["save_case"]:
             write_case(casedata, f"{modelname}_casedata.{save_format}", False)
+
+        if len(casedata.get('dcline', [])) > 0:
+            casedata = toggle_dcline(dict(casedata), 'on')
 
         if len([x[0] for x in casedata['bus'] if x[1] in [2, 3]]) == 0:
             raise PypowerError("no REF or PV bus found")
@@ -491,6 +506,7 @@ def _solve(pf_case:dict) -> dict|bool|None:
         else:
             results, success = runpf(casedata, options)
 
+        results = _plain(results)
         if opts["save_case"]:
             write_case(results, f"{modelname}_results.{save_format}", False)
             with open(f"{modelname}_results_solver.json", "w", encoding="utf-8") as fh:
@@ -503,6 +519,8 @@ def _solve(pf_case:dict) -> dict|bool|None:
 
         for name in ['bus', 'branch']:
             pf_case[name] = results[name].tolist()
+        if 'dcline' in results and 'dcline' in pf_case:
+            pf_case['dcline'] = results['dcline'].tolist()
         for n, m in enumerate(genmap):
             pf_case['gen'][m] = results['gen'][n].tolist()
         return pf_case
@@ -510,7 +528,7 @@ def _solve(pf_case:dict) -> dict|bool|None:
     except Exception: # pylint: disable=broad-exception-caught
         e_type, e_value, e_trace = sys.exc_info()
         try:
-            write_case(casedata, f"{modelname}_exception.{save_format}", False) # pylint: disable=used-before-assignment
+            write_case(_plain(casedata), f"{modelname}_exception.{save_format}", False) # pylint: disable=used-before-assignment
         except Exception: # pylint: disable=broad-exception-caught
             e_type, e_value, e_trace = sys.exc_info()
             _exception_line(e_type, e_value, e_trace, debug)
@@ -535,6 +553,12 @@ def _costs(rows:list) -> Any:
         costdata.append([int(cost[0]), cost[1], cost[2], ncost] + costs)
     width = max((len(x) for x in costdata), default=4)
     return array([x + [0.0]*(width-len(x)) for x in costdata])
+
+def _plain(data:dict) -> dict:
+    """Case data or results without the callbacks and indexing that
+    `toggle_dcline()` and PYPOWER add (`userfcn`, `order`), which cannot be
+    written to case files"""
+    return {key: value for key, value in data.items() if key not in ("userfcn", "order")}
 
 def _exception_line(e_type:Any, e_value:Any, e_trace:Any, debug:bool) -> None:
     """The exception line gridlabd's solver writes, with the traceback when
