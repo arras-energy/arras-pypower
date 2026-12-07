@@ -6,6 +6,7 @@ import json
 import doctest
 import importlib
 
+import numpy as np
 import pytest
 
 import pypower
@@ -264,3 +265,46 @@ def test_saved_case_name(helpers):
     runner = Runner("three.glm")
     assert runner.returncode == 0, runner.stderr
     assert os.path.exists("three_casedata.json") and os.path.exists("three_results.json")
+
+def _two_generators(gencost:list) -> dict:
+    """The three-bus network with a second generator on bus 2 and the
+    module's cost rows `gencost`"""
+    case = three_bus(save_case=False, maximum_iterations_opf=100, opf_feasibility_tolerance=1e-6,
+        opf_gradient_tolerance=1e-6, opf_condition_tolerance=1e-6, opf_cost_tolerance=1e-6)
+    case["gen"].append([2, 0, 0, 100, -100, 1.0, 100, 1, 60, 0] + [0]*11)
+    case["gencost"] = gencost
+    return case
+
+def _runopf(gencost:list) -> list[float]:
+    """Generator outputs of PYPOWER's OPF of `_two_generators()` with a
+    PYPOWER `gencost` table"""
+    from pypower8.runopf import runopf # pylint: disable=import-outside-toplevel
+    from pypower8.ppoption import ppoption # pylint: disable=import-outside-toplevel
+    case = _two_generators([])
+    ppc = {key: np.array(case[key], dtype=float) for key in ("bus", "branch", "gen")}
+    ppc.update(version="2", baseMVA=100.0, gencost=np.array(gencost, dtype=float))
+    options = ppoption(VERBOSE=0, OUT_ALL=0, PDIPM_FEASTOL=1e-6, PDIPM_GRADTOL=1e-6,
+        PDIPM_COMPTOL=1e-6, PDIPM_COSTTOL=1e-6, PDIPM_MAX_IT=100)
+    results = runopf(ppc, options)
+    assert results["success"]
+    return [float(x) for x in results["gen"][:, 1]]
+
+@pytest.mark.parametrize("rows,table", [
+    ([[1, 0, 0, "0,0,100,2000,200,5000"], [1, 0, 0, "0,0,60,600"]],
+        [[1, 0, 0, 3, 0, 0, 100, 2000, 200, 5000], [1, 0, 0, 2, 0, 0, 60, 600, 0, 0]]),
+    ([[2, 0, 0, "0.01,20,0"], [1, 0, 0, "0,0,30,300,60,1200"]],
+        [[2, 0, 0, 3, 0.01, 20, 0, 0, 0, 0], [1, 0, 0, 3, 0, 0, 30, 300, 60, 1200]]),
+])
+def test_solver_piecewise_costs(rows, table):
+    """A piecewise linear cost is passed with `NCOST` the number of its
+    points, and cost rows of different lengths are padded, so the OPF
+    dispatches as PYPOWER does with the same cost table"""
+    result = solver_module.solver(_two_generators(rows))
+    assert isinstance(result, dict)
+    assert [row[1] for row in result["gen"]] == pytest.approx(_runopf(table), abs=1e-4)
+
+def test_solver_piecewise_cost_error(capsys):
+    """A piecewise linear cost that is not two or more points is an
+    exception (the solver returns `False`)"""
+    assert solver_module.solver(_two_generators([[1, 0, 0, "0,0,100"], [2, 0, 0, "1,0"]])) is False
+    assert "is not two or more x,y points" in capsys.readouterr().err
