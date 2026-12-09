@@ -41,7 +41,8 @@ to:
 2. keep its base load `S`: when `S` is 0 at initialization it is set to
    `Pd+jQd`;
 3. reset `Pd` and `Qd` to `S`, and `Gs` and `Bs` to 0, in its presync, so
-   that loads, powerplants, and shunts below it can add to them;
+   that loads, powerplants, shunts, and capacitors below it can add to
+   them;
 4. receive `Vm` and `Va` from each solution;
 5. with a `weather_file`, read its CSV rows (`timestamp,v1,v2,...`; lines
    that do not start with a digit are skipped) whose timestamps are a

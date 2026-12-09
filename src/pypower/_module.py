@@ -54,6 +54,9 @@ GEN_OPF_FIELDS = (("mu_Pmax", float), ("mu_Pmin", float), ("mu_Qmax", float), ("
 DCLINE_OPF_FIELDS = ("mu_Pmin", "mu_Pmax", "mu_Qminf", "mu_Qmaxf", "mu_Qmint", "mu_Qmaxt")
 """Dcline columns 17 to 22 (OPF)"""
 
+NO_DCLINECOST = (2, 0.0, 0.0, "0,0")
+"""The dclinecost row of a DC line without a cost model (decision 1.12)"""
+
 def g(model:Any, name:str) -> Any:
     """Value of global `pypower::NAME`"""
     return global_value(model, f"{MODULE}::{name}")
@@ -79,12 +82,14 @@ class ModuleState: # pylint: disable=too-many-instance-attributes
         self.gens: list[str] = []
         self.gencosts: list[str] = []
         self.dclines: list[str] = []
+        self.dclinecosts: list[str] = []
         self.data: dict[str,Any] = {}
         self.busdata: list[list] = []
         self.branchdata: list[list] = []
         self.gendata: list[list] = []
         self.gencostdata: list[list]|None = None
         self.dclinedata: list[list]|None = None
+        self.dclinecostdata: list[list]|None = None
         self.result: Any = None
         """Last solver result (`None` before the first solution)"""
         self.solved = False
@@ -105,6 +110,7 @@ class ModuleState: # pylint: disable=too-many-instance-attributes
         self.gens = objects_of(model, "gen")
         self.gencosts = objects_of(model, "gencost")
         self.dclines = objects_of(model, "dcline")
+        self.dclinecosts = objects_of(model, "dclinecost")
 
     def opf_needed(self, t:int) -> bool:
         """`opf_needed()`"""
@@ -200,6 +206,9 @@ def on_init(state:ModuleState) -> bool:
     if state.dclines:
         state.dclinedata = [[0.0]*23 for _ in state.dclines]
         data["dcline"] = state.dclinedata
+        if enable_opf and state.dclinecosts:
+            state.dclinecostdata = [list(NO_DCLINECOST) for _ in state.dclines]
+            data["dclinecost"] = state.dclinecostdata
 
     # options
     data["verbose"] = bool(model.globals.getvalue("verbose"))
@@ -326,15 +335,38 @@ def update_controller(state:ModuleState, t0:int, command:Callable, name:str) -> 
                 _send(row, 0, get_int(model, obj, "tbus"), int, res)
                 _send(row, 1, get_int(model, obj, "fbus"), int, res)
             _dcline_send(model, obj, row, res, opf)
+    _dclinecost_send(state, res)
     return _call_controller(state, t0, command, name)
 
+def _dclinecost_send(state:ModuleState, res:float) -> int:
+    """Send the dclinecost rows (one per DC line, decision 1.12); returns
+    the number of values sent"""
+    if state.dclinecostdata is None:
+        return 0
+    from .dcline import Dcline # pylint: disable=import-outside-toplevel
+    model = state.model
+    count = 0
+    for n, obj in enumerate(state.dclines):
+        row = state.dclinecostdata[n]
+        cost = Dcline.state(model, obj)["cost"]
+        if cost is None:
+            continue
+        for index, prop, kind in ((0, "model", int), (1, "startup", float), (2, "shutdown", float)):
+            count += _send(row, index, _value(model, cost, prop, kind), kind, res)
+        costs = get_text(model, cost, "costs")
+        if row[3] != costs:
+            row[3] = costs
+            count += 1
+    return count
+
 def _dcline_send(model:Any, obj:str, row:list, res:float, opf:bool) -> int:
-    """Send dcline columns 2 to 16 (and 17 to 22 when `opf`); returns the
-    number of values sent"""
+    """Send dcline columns 2 to 16 (and 17 to 22 when `opf`), with the
+    flows in PYPOWER's order `PF`, `PT`, `QF`, `QT` (gridlabd sends `PF`,
+    `QF`, `PT`, `QT`, decision 1.14); returns the number of values sent"""
     sfrom, sto = get_complex(model, obj, "Sfrom"), get_complex(model, obj, "Sto")
     count = 0
     count += _send(row, 2, get_int(model, obj, "status"), int, res)
-    for index, value in ((3, sfrom.real), (4, sfrom.imag), (5, sto.real), (6, sto.imag)):
+    for index, value in ((3, sfrom.real), (4, sto.real), (5, sfrom.imag), (6, sto.imag)):
         count += _send(row, index, value, float, res)
     for index, prop in enumerate(("Vfrom", "Vto", "Pmin", "Pmax", "Qminf", "Qmaxf", "Qmint", "Qmaxt", "loss0", "loss1"), 7):
         count += _send(row, index, get_double(model, obj, prop), float, res)
@@ -394,6 +426,12 @@ def _send_solution(state:ModuleState, t0:int, do_opf:bool) -> int:
             n_changes += _send(row, 0, get_int(model, obj, "fbus"), int, res)
             n_changes += _send(row, 1, get_int(model, obj, "tbus"), int, res)
             n_changes += _dcline_send(model, obj, row, res, False)
+        if state.dclinecostdata is not None:
+            gl_verbose("updating dclinecost data")
+            data["dclinecost"] = state.dclinecostdata
+            sent = _dclinecost_send(state, res)
+            if do_opf:
+                n_changes += sent
     return n_changes
 
 def _recv(model:Any, obj:str, prop:str, value:float, res:float, state_values:dict|None=None) -> bool: # pylint: disable=too-many-arguments,too-many-positional-arguments
@@ -482,12 +520,15 @@ def _receive_solution(state:ModuleState, result:dict, t0:int, do_opf:bool) -> in
         shortfall += max(get_double(model, obj, "Pg") - get_double(model, obj, "Pmax"), 0.0)
     set_global(model, f"{MODULE}::generation_shortfall", shortfall)
 
-    if state.dclines and do_opf:
+    if state.dclines:
         gl_verbose("reading dcline data")
         rows = result.get("dcline", state.dclinedata)
         for n, obj in enumerate(state.dclines):
             row = rows[n]
-            if len(row) > 22:
+            if len(row) > 6:
+                set_complex(model, obj, "flow_from", complex(float(row[3]), float(row[5])))
+                set_complex(model, obj, "flow_to", complex(float(row[4]), float(row[6])))
+            if do_opf and len(row) > 22:
                 for index, prop in enumerate(DCLINE_OPF_FIELDS, 17):
                     _recv(model, obj, prop, float(row[index]), res)
     gl_verbose(f"{n_changes} changes detected")

@@ -25,6 +25,10 @@ classDiagram
     class shunt
     class transformer
     class weather
+    class capacitor
+    class condenser
+    class dclinecost
+    class switch
     branch ..> bus : from to
     dcline ..> bus : from to
     powerplant ..> weather : weather
@@ -120,6 +124,8 @@ classDiagram
         double mu_Qmint [$/MW]
         double mu_Qmaxt [$/MW]
         enumeration control
+        complex flow_from [MVA]
+        complex flow_to [MVA]
     }
     class gen {
         int32 bus
@@ -153,6 +159,7 @@ classDiagram
         double startup [$]
         double shutdown [$]
         char1024 costs
+        double cost [$/h]
     }
     class geodata {
         char1024 file
@@ -277,6 +284,39 @@ classDiagram
         double RH [%]
         double PW [in]
         double HI [degF]
+    }
+    class capacitor {
+        enumeration status
+        enumeration control
+        int32 steps
+        double step_size [MVAr]
+        int32 position
+        double voltage_low [pu]
+        double voltage_high [pu]
+        double dwell_time [s]
+        double Q [MVAr]
+        int32 operations
+    }
+    class condenser {
+        enumeration status
+        double rated_power [MVAr]
+        double minimum_power [MVAr]
+        double voltage_setpoint [pu]
+        double losses [MW]
+        double Q [MVAr]
+        double reactive_energy [MVAr*h]
+    }
+    class dclinecost {
+        enumeration model
+        double startup [$]
+        double shutdown [$]
+        char1024 costs
+        double cost [$/h]
+    }
+    class switch {
+        enumeration status
+        complex current [A]
+        int32 operations
     }
     branch ..> bus : from to
     dcline ..> bus : from to

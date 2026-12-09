@@ -60,6 +60,13 @@ replaced the vendored `pypower._pypower` of 1.10).
 - Behavior comes from the class event handlers `python:pypower.EVENT`;
   module and object state is kept per model (`_common.module_state()`,
   `object_state()`), not in the model.
+- Model objects update the case data in fixed events (decision 1.13):
+  `precommit` reads and checks their own inputs, `presync` writes the
+  parent's case data, `postsync` reads the solution (and returns the clock
+  to iterate after a control step), `commit` accumulates outputs; object
+  controllers stay in `sync`. `capacitor`, `condenser`, `dclinecost`, and
+  `switch` are not gridlabd's (decision 1.12): they have no "Differences
+  from gridlabd", and no recordings to reproduce.
 - Behavior is reproduced against gridlabd (decision 11.5). A change in a
   value is a difference from gridlabd: list it in the module docstring's
   numbered "Differences from gridlabd", and re-run the validation.

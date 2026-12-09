@@ -46,6 +46,18 @@ expected to:
 7. at each postsync, set `V` to the bus voltage `Vm*Vn` at angle `Va`
    (0 when `OFFLINE`).
 
+Events
+------
+
+| Event | Does |
+| ----- | ---- |
+| `presync` | adds the demand to the bus's case data |
+| `sync` | calls the controller, which may make the time step iterate |
+| `postsync` | reads the bus voltage |
+
+These are the events of decision 1.13, which gridlabd's load already
+uses.
+
 Caveats
 -------
 
