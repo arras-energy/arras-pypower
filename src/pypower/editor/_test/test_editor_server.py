@@ -232,13 +232,14 @@ def test_save_guards(tmp_path):
     path,post = _glm_app(tmp_path,_case3()+"module nosuchmodule;\nobject nosuchmodule.thing { }\n")
     status,res = post("/api/save",{})
     assert status == 409 and res["retry"] == {"keep":False,"force":True} and "cannot be kept" in res["error"]
-    assert post("/api/save",res["retry"])[0] == 200 and "powerplant" not in path.read_text()
-    path,post = _glm_app(tmp_path,_case3())
+    assert post("/api/save",res["retry"])[0] == 200 and "nosuchmodule" not in path.read_text()
+    assert "pp_plant_1" in path.read_text() # the editor writes the powerplant (Objects tab)
+    path,post = _glm_app(tmp_path,'clock { timezone "UTC"; }\n'+_case3())
     status,res = post("/api/save",{"keep":False})
     assert status == 409 and res["retry"] == {"force":True}
     assert post("/api/save",{"path":str(tmp_path/"new.py")})[0] == 200 # a new file is fine
     assert post("/api/save",{"path":str(path),"keep":False,"force":True})[0] == 200
-    assert "powerplant" not in path.read_text()
+    assert "clock" not in path.read_text()
 
 def test_dcline_api(client,post):
     """DC lines are edited, solved, applied, undone and exported through the API"""

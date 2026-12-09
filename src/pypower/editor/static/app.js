@@ -7,7 +7,7 @@ const APP_NAME = document.querySelector('meta[name="app-name"]')?.content || "Ar
 // The page runs inside the Arras Energy page (arras UIDESIGN.md, decision 16.16):
 // the `embed` URL parameter is that page's origin. The Arras Energy page shows
 // the top bar and the tab bar, and the Results, Issues, Agent and Settings
-// tabs; this page exports its tabs (Network, Case, Multistep), its solvers
+// tabs; this page exports its tabs (Network, Case, Objects, Multistep), its solvers
 // (Run PF, Run OPF), its display units, its state, results and issues with
 // window.postMessage (the page protocol, arras.editor.PROTOCOL), and follows
 // the commands it receives (onMessage). Opened on its own, it says so.
@@ -31,6 +31,9 @@ const S = {
   seriesWindow: null,  // combined steps a multistep OPF solves: {first, last, key} (renderSeriesWindow, issue #157)
   seriesTab: "data",   // Multistep tab series view: "data" (table) or "plot" (seriesPlot)
   seriesCols: {},      // series name -> column names shown (seriesShown; default: the SERIES_COLS largest)
+  objMenu: { table: "bus", cls: "load" }, // Objects tab: parent table and class listed (renderObjects)
+  objSelected: new Set(), // Objects tab: names of the selected objects
+  objFilter: "",       // Objects tab: filter text
   pos: {},             // bus_i -> {x, y}
   zoom: { k: 1, x: 0, y: 0 },
   pick: null,          // {kind: "bus"|"branch"|"dcline", index}
@@ -359,6 +362,8 @@ function exportAll() {
     tabs: [
       { id: "network", title: "Network", tooltip: "Network diagram" },
       { id: "case", title: "Case", tooltip: "Case data tables" },
+      { id: "objects", title: "Objects", tooltip: "Ancillary objects: loads, powerplants, lines, transformers, ... by the case object they attach to",
+        count: c.objects === null ? "!" : (c.objects.length ? String(c.objects.length) : null) },
       { id: "multistep", title: "Multistep", tooltip: "Time series of case values for multistep OPF",
         count: c.series.length ? String(comb && comb.steps ? comb.steps : "!") : null },
     ],
@@ -475,6 +480,7 @@ function renderView() {
   $$(".view").forEach(v => v.classList.remove("active"));
   if (isTable) { $("#view-table").classList.add("active"); renderTable(S.view); }
   else if (S.view === "multistep") { $("#view-series").classList.add("active"); renderSeries(); }
+  else if (S.view === "objects") { $("#view-objects").classList.add("active"); renderObjects(); }
   else if (S.view === "agent") { $("#view-agent").classList.add("active"); renderClaude(); }
   else if (S.view === "settings") { $("#view-settings").classList.add("active"); renderSettings(); reportSettingsHeight(); }
   else { S.view = "network"; $("#view-network").classList.add("active"); renderNetwork(); }
@@ -571,6 +577,211 @@ function renderMultistepSettings(save) {
 }
 
 // ---------------------------------------------------------------- tables
+
+// ---------------------------------------------------------------- objects
+
+// Objects tab: the module's ancillary objects (loads, powerplants, shunts,
+// capacitors on buses; powerplants, condensers on generators; powerlines,
+// transformers, relays, switches on branches; arras-pypower decisions
+// 1.12, 1.13), listed by the case object they attach to, as arras-powerflow
+// arranges its classes under node and link. The menu cascade (S.meta.objects.menu)
+// picks a parent table and a class; the list shows that class's objects on
+// that table, which + Add, Edit (or a double-click), Delete selected, and
+// Auto (the objects the case data gives, _objects.AUTO) change through
+// /api/objects/* as undoable edits. A composed powerline (on a powerline) is
+// listed under Branch. When the model's objects could not be read
+// (state.case.objects is null), the list is shown read only with the reason.
+const OBJECT_TITLES = { load: "Load", powerplant: "Powerplant", shunt: "Shunt", capacitor: "Capacitor",
+  condenser: "Condenser", powerline: "Powerline", transformer: "Transformer", relay: "Relay", switch: "Switch" };
+
+function objectMenuOf(o) { return o.parent.table === "powerline" ? "branch" : o.parent.table; }
+function objectsOf(table, cls) {
+  return (S.state.case.objects || []).filter(o => o.class === cls && objectMenuOf(o) === table);
+}
+function objectCount() { const o = S.state.case.objects; return o ? o.length : 0; }
+
+// "bus 5", "gen 2 (bus 2)", "branch 3 (4-5)", "powerline line_a"
+function parentLabel(p) {
+  const t = S.state.case.tables;
+  if (p.table === "bus") return `bus ${p.key}`;
+  if (p.table === "gen") return t.gen[p.key] ? `gen ${p.key + 1} (bus ${t.gen[p.key][0]})` : `gen ${p.key + 1}`;
+  if (p.table === "branch") return t.branch[p.key] ? `branch ${p.key + 1} (${t.branch[p.key][0]}-${t.branch[p.key][1]})` : `branch ${p.key + 1}`;
+  return `powerline ${p.key}`;
+}
+
+// The parents an object of class `cls` listed under `table` may take
+function parentChoices(table, cls, self) {
+  const t = S.state.case.tables, kinds = S.meta.objects.schema[cls].parents;
+  const out = [];
+  if (table === "bus") t.bus.forEach(b => out.push({ table: "bus", key: b[0] }));
+  if (table === "gen") t.gen.forEach((_, n) => out.push({ table: "gen", key: n }));
+  if (table === "branch") {
+    t.branch.forEach((_, n) => out.push({ table: "branch", key: n }));
+    if (kinds.includes("powerline"))
+      (S.state.case.objects || []).filter(o => o.class === "powerline" && o.name !== self)
+        .forEach(o => out.push({ table: "powerline", key: o.name }));
+  }
+  return out;
+}
+
+function renderObjectsMenu() {
+  const menu = S.meta.objects.menu, cur = S.objMenu;
+  $("#objects-menu").replaceChildren(...menu.map(m => {
+    const total = m.classes.reduce((n, c) => n + objectsOf(m.id, c).length, 0);
+    return h("div", { class: "cascade-item" },
+      h("button", { type: "button", "aria-haspopup": "true", title: `Objects attached to a ${m.title.toLowerCase()}` },
+        h("span", {}, `${m.title} ▸`), h("span", { class: "sub" }, total ? String(total) : "")),
+      h("div", { class: "submenu", role: "menu" }, ...m.classes.map(c => h("button", {
+        "data-action": "obj-pick", "data-table": m.id, "data-class": c, role: "menuitem",
+        class: cur.table === m.id && cur.cls === c ? "current" : null,
+        title: S.meta.objects.schema[c].summary,
+      }, h("span", {}, OBJECT_TITLES[c] || c), h("span", { class: "sub" }, String(objectsOf(m.id, c).length))))));
+  }));
+  const group = menu.find(m => m.id === cur.table);
+  $("#objects-menu-btn").textContent = `${group ? group.title : cur.table} › ${OBJECT_TITLES[cur.cls] || cur.cls} ▾`;
+}
+
+function renderObjects() {
+  const { table, cls } = S.objMenu, sch = S.meta.objects.schema[cls];
+  const editable = S.state.case.objects !== null;
+  renderObjectsMenu();
+  const note = $("#obj-note");
+  note.hidden = editable;
+  note.textContent = editable ? "" : `These ancillary objects cannot be edited here: ${S.state.case.objects_note || "they could not be read"}. Saving the model keeps them as they are.`;
+  const list = objectsOf(table, cls);
+  S.objSelected = new Set([...S.objSelected].filter(n => list.some(o => o.name === n)));
+  const filt = S.objFilter.trim().toLowerCase();
+  // columns: name, parent, then the required properties and those any listed object sets
+  const used = new Set(list.flatMap(o => Object.keys(o.values)));
+  const props = sch.properties.filter(p => p.required || used.has(p.name));
+  const extra = [...used].filter(k => !sch.properties.some(p => p.name === k));  // header properties read from GLM
+  const sel = S.objSelected;
+  const head = h("thead", {}, h("tr", {},
+    h("th", { class: "rowhead" }, h("input", { type: "checkbox", title: "Select all", disabled: !editable,
+      checked: list.length > 0 && sel.size === list.length,
+      onchange: e => { S.objSelected = new Set(e.target.checked ? list.map(o => o.name) : []); renderObjects(); } })),
+    h("th", { title: "Object name" }, "name", h("span", { class: "unit" }, " ")),
+    h("th", { title: "The case object it is attached to" }, "parent", h("span", { class: "unit" }, " ")),
+    props.map(p => h("th", { title: `${p.description}${p.required ? "\n(required)" : ""}` }, p.name, h("span", { class: "unit" }, p.unit || " "))),
+    extra.map(k => h("th", { title: "Property read from the model" }, k, h("span", { class: "unit" }, " ")))));
+  const body = h("tbody");
+  list.forEach(o => {
+    const text = [o.name, parentLabel(o.parent), ...Object.values(o.values)].join(" ").toLowerCase();
+    if (filt && !text.includes(filt)) return;
+    const tr = h("tr", { class: sel.has(o.name) ? "selected" : null, ondblclick: () => editable && openObjectDialog(o) },
+      h("td", { class: "rowhead" }, h("label", {}, h("input", { type: "checkbox", checked: sel.has(o.name), disabled: !editable,
+        onchange: e => { e.target.checked ? sel.add(o.name) : sel.delete(o.name); tr.classList.toggle("selected", e.target.checked); updateObjectTools(); } }))),
+      h("td", { class: "text" }, o.name),
+      h("td", { class: "text" }, parentLabel(o.parent)),
+      props.map(p => o.values[p.name] !== undefined
+        ? h("td", { class: "text" }, o.values[p.name])
+        : h("td", { class: "text default", title: "Not set: the class default" }, p.default ?? "")),
+      extra.map(k => h("td", { class: "text" }, o.values[k] ?? "")));
+    body.append(tr);
+  });
+  $("#obj-grid").replaceChildren(head, body);
+  if (!list.length) {
+    const what = `${OBJECT_TITLES[cls] || cls} objects on ${table === "gen" ? "generators" : table === "bus" ? "buses" : "branches"}`;
+    $("#obj-grid").append(h("tbody", {}, h("tr", {}, h("td", { colspan: props.length + extra.length + 3, class: "empty" },
+      h("div", { class: "big" }, editable ? `No ${what}` : "Not listed"),
+      editable ? "Use + Add, or Auto to add them from the case data." : "The model's ancillary objects are kept as they are (see above)."))));
+  }
+  updateObjectTools();
+}
+
+function updateObjectTools() {
+  const { table, cls } = S.objMenu, editable = S.state.case.objects !== null;
+  const n = S.objSelected.size, rule = S.meta.objects.auto[`${table}.${cls}`];
+  $("#obj-add").disabled = !editable;
+  $("#obj-edit").disabled = !editable || n !== 1;
+  $("#obj-del").disabled = !editable || !n;
+  $("#obj-auto").disabled = !editable || !rule;
+  $("#obj-auto").title = rule ? `Auto: ${rule}` : "";
+  $("#obj-auto-wrap").title = rule ? "" : `Auto adds nothing here: ${S.meta.objects.auto_none[cls] || "the case data has nothing to add these from"}`;
+  $("#obj-hint").textContent = `${objectsOf(table, cls).length} object(s)` + (n ? `, ${n} selected` : "");
+}
+
+// Add (obj null) or edit an object of the class shown
+function openObjectDialog(obj) {
+  const { table, cls } = S.objMenu, sch = S.meta.objects.schema[cls];
+  const d = $("#object-dialog");
+  const choices = parentChoices(table, cls, obj ? obj.name : null);
+  if (!choices.length) { toast(`Add a ${table === "gen" ? "generator" : table} first: a ${cls} attaches to one`, true); return; }
+  const key = p => `${p.table}:${p.key}`;
+  const name = h("input", { type: "text", value: obj ? obj.name : "", placeholder: "default: the first free name", id: "obj-name" });
+  const parent = h("select", { id: "obj-parent" }, choices.map(p => h("option", { value: key(p), selected: obj && key(obj.parent) === key(p) }, parentLabel(p))));
+  const fields = sch.properties.map(p => {
+    const cur = obj ? obj.values[p.name] : undefined;
+    let input;
+    if (p.type === "enumeration") {
+      input = h("select", { "data-prop": p.name },
+        h("option", { value: "" }, `(default${p.default ? ": " + p.default : ""})`),
+        p.keywords.map(k => h("option", { value: k, selected: cur !== undefined && String(cur).toUpperCase() === k.toUpperCase() }, k)));
+    } else {
+      input = h("input", { type: "text", "data-prop": p.name, value: cur ?? "",
+        placeholder: p.type === "set" ? `${p.keywords.slice(0, 4).join("|")}…` : (p.default ?? ""),
+        title: p.type === "set" ? `Keywords joined by |: ${p.keywords.join(", ")}` : p.type });
+    }
+    return h("div", { class: "panel-row" },
+      h("label", { class: p.required ? "req" : null, title: p.description }, p.name),
+      h("div", { class: "field" }, input, h("span", { class: "unit" }, p.unit || "")));
+  });
+  const err = h("p", { class: "err-text" });
+  const save = h("button", { class: "primary", onclick: async () => {
+    const values = {};
+    $$("[data-prop]", d).forEach(el => { if (el.value.trim() !== "") values[el.dataset.prop] = el.value.trim(); });
+    if (obj) Object.entries(obj.values).forEach(([k, v]) => { if (!sch.properties.some(p => p.name === k)) values[k] = v; });  // keep header properties read from GLM
+    const [ptable, ...rest] = parent.value.split(":"), pkey = rest.join(":");
+    const object = { class: cls, name: name.value.trim(), parent: { table: ptable, key: ptable === "powerline" ? pkey : +pkey }, values };
+    try {
+      const st = obj ? await act("/api/objects/set", { name: obj.name, object }, { quiet: true })
+        : await act("/api/objects/add", { object }, { quiet: true });
+      S.objSelected = new Set([st.name]);
+      d.close();
+      renderObjects();
+      toast(`${cls} ${st.name} ${obj ? "changed" : "added"} (Ctrl+Z to undo)`);
+    } catch (e) { err.textContent = e.message; }
+  } }, obj ? "Save" : "Add");
+  d.replaceChildren(
+    h("h2", { id: "object-title" }, `${obj ? "Edit" : "Add"} ${OBJECT_TITLES[cls] || cls}`),
+    h("p", { class: "summary" }, sch.summary + ". Empty fields take the class default when the model runs; * is required."),
+    h("div", { class: "panel-row" }, h("label", { for: "obj-name" }, "name"), h("div", { class: "field" }, name, h("span"))),
+    h("div", { class: "panel-row" }, h("label", { for: "obj-parent", class: "req" }, "parent"), h("div", { class: "field" }, parent, h("span"))),
+    ...fields, err,
+    h("div", { class: "close-row" }, h("button", { onclick: () => d.close() }, "Cancel"), save));
+  d.showModal();
+  name.focus();
+  d.scrollTop = 0;
+}
+
+async function objectAction(a, btn) {
+  const { table, cls } = S.objMenu;
+  if (a === "obj-pick") {
+    S.objMenu = { table: btn.dataset.table, cls: btn.dataset.class };
+    S.objSelected = new Set();
+    renderObjects();
+  } else if (a === "obj-add") openObjectDialog(null);
+  else if (a === "obj-edit") {
+    const o = objectsOf(table, cls).find(x => S.objSelected.has(x.name));
+    if (o) openObjectDialog(o);
+  } else if (a === "obj-del") {
+    const names = [...S.objSelected];
+    const composed = (S.state.case.objects || []).filter(o => o.parent.table === "powerline" && names.includes(o.parent.key)).length;
+    if (!(await ask(`Delete ${names.length} ${cls} object(s)` + (composed ? `, and the powerlines composed into them` : "") + "?", "Delete"))) return;
+    const st = await act("/api/objects/delete", { names });
+    S.objSelected = new Set();
+    renderObjects();
+    toast(`${st.removed} object(s) deleted (Ctrl+Z to undo)`);
+  } else if (a === "obj-auto") {
+    const rule = S.meta.objects.auto[`${table}.${cls}`];
+    if (!(await ask(`${rule} Add them?`, "Add"))) return;
+    const st = await act("/api/objects/auto", { table, class: cls });
+    S.objSelected = new Set(st.added);
+    renderObjects();
+    toast((st.added.length ? `${st.added.length} ${cls} object(s) added (Ctrl+Z to undo)` : `No ${cls} to add`)
+      + (st.notes.length ? `; ${st.notes.join("; ")}` : ""), !st.added.length && st.notes.length > 0);
+  }
+}
 
 // ---------------------------------------------------------------- series
 
@@ -3925,6 +4136,7 @@ async function onAction(btn) {
     else if (a === "geodata-clear") {
       if (await ask("Remove the geodata (bus locations) from this case? Undo restores it.", "Remove")) { await act("/api/geodata", { clear: true }); needFit = true; renderNetwork(); }
     }
+    else if (a.startsWith("obj-")) await objectAction(a, btn);
     else if (a === "series-import") openImportDialog("series");
     else if (a === "series-panel") openImportDialog("panel");
     else if (a === "series-export") await exportSeries(btn.dataset.format);
@@ -4149,6 +4361,7 @@ async function init() {
     else if (t.id === "net-areas") setAreas(t.checked);
   });
   $("#legend-toggle").addEventListener("click", () => setLegend(!S.legend));
+  $("#obj-filter").addEventListener("input", e => { S.objFilter = e.target.value; renderObjects(); });
   $("#map-menu").addEventListener("change", e => { if (e.target.dataset.layer) setMapLayer(e.target.dataset.layer, e.target.checked); });
   // the chooser filters on the last extension only (acceptList): check the whole name
   const formatRefused = (f, which) => {
