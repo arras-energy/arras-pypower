@@ -90,9 +90,13 @@ def test_lazy_attributes():
         pass
 
 def test_module_main(tmp_path):
-    """`python -m pypower.editor convert` runs the editor's command line"""
+    """`python -m pypower.editor convert` runs the editor's command line
+    (and warns about the clock, which the editor does not edit)"""
     out = str(tmp_path / "case3.py")
-    result = subprocess.run([sys.executable,"-m","pypower.editor","convert",os.path.join(DATA,"case3.glm"),out],
+    src = tmp_path / "case3.glm"
+    with open(os.path.join(DATA,"case3.glm"),encoding="utf-8") as fh:
+        src.write_text('clock { timezone "UTC"; }\n' + fh.read(),encoding="utf-8")
+    result = subprocess.run([sys.executable,"-m","pypower.editor","convert",str(src),out],
         capture_output=True,text=True,check=False)
     assert result.returncode == 0 and os.path.exists(out)
     assert "WARNING [Arras PyPower]" in result.stderr
@@ -136,5 +140,5 @@ def test_glm_output_loads_in_arras(tmp_path):
         assert len([o for o in model.objects.values() if o.oclass.name == "bus"]) == case.size()["bus"]
 
 def test_owns():
-    from pypower.editor.case import GLM_OWNS # pylint: disable=import-outside-toplevel
-    assert EDITOR.owns == GLM_OWNS
+    from pypower.editor.case import GLM_OWNS, GLM_OWNS_OBJECTS # pylint: disable=import-outside-toplevel
+    assert EDITOR.owns == GLM_OWNS + GLM_OWNS_OBJECTS

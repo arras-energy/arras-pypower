@@ -90,7 +90,8 @@ time: `arras.editor.editors()` loads the entry point to list editors
 (`arras` decision 16.6; `test_editor_arras.py` checks it). Record every
 change from ppedit in the editor's `README.md`. The page has no top bar or
 tab bar: it runs in a frame of the Arras Energy page and talks to it with
-the page protocol (`arras.editor` docs, `arras` decision 16.16): exported
+the page protocol (`arras.editor` docs, `arras` decision 16.16): the Objects
+tab edits the ancillary objects (`_objects.py`, decision 1.15); exported
 tabs, solvers, units, state, results, and issues go out through
 `exportAll()` in `static/app.js`, commands come in through `onMessage()`.
 Use `ask()`, not `confirm()`, in the page.

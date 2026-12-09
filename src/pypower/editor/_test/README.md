@@ -30,4 +30,5 @@ is skipped).
 | `test_editor_psse.py` | PSS/E RAW input on `data/psse_v33.raw`, `data/psse_v35.raw` and the IEEE cases: field parsing, buses, generators, branches, DC lines, read-only save guard, errors, API and CLI, `examples/wecc240/wecc240_case.raw` |
 | `test_editor_claude.py` | `pypower.editor.claude` and `/api/claude`: sessions with a fake API client (no key), edits with undo, tool errors rolled back, local reads confined to the root, several sessions |
 | `test_editor_geodata.py` | geodata CSV parsing and errors, `.py`/`.json`/`.glm` round trips, bus edit cascades, validation warnings, `/api/geodata`, `convert --geodata` |
+| `test_editor_objects.py` | Objects tab (`_objects.py`): menu and schema, add/change/delete and their checks, parents following row insertions, deletions, and bus renumbering, Auto for each class (loads keep the editor's PF solution; skips), `.py`/`.json`/`.glm` round trips, a GLM model with Auto objects running in `arras` with the editor's solution, nested and named GLM objects, models with directives kept read only, `pypower.dclinecost` objects, `/api/objects/*` with undo |
 | `data/` | curated inputs; see `data/README.md` |

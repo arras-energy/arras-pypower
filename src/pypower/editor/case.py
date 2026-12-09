@@ -162,6 +162,7 @@ import csv
 import datetime
 import io
 import json
+import keyword
 import logging
 import math
 import os
@@ -169,6 +170,8 @@ import re
 import contextlib
 import importlib.util
 import warnings
+
+from pypower.editor import _objects
 
 _logger = logging.getLogger(__file__)
 
@@ -628,6 +631,12 @@ class Case:
         per step), `columns` (names `table.column.key`, see
         `Case.set_series`) and `values` (one row per step, one value per
         column). Multistep OPF combines them (`Case.combined_series`)."""
+        self.objects = []
+        """Ancillary objects of the module (loads, powerplants, powerlines,
+        ...; `pypower.editor._objects`), or `None` when a GLM model's could
+        not be read: then saving keeps them as they are"""
+        self.objects_note = None
+        """Why `objects` is `None`"""
         self.source = None
         """How `Case.load` read the case (`None` otherwise): `file` (base
         name), `format` (`py`, `json`, `glm` or `raw`), `revision` (PSS/E
@@ -683,6 +692,22 @@ class Case:
                         ser.get("delta",1.0),name=name,timed=ser.get("timed"))
                 except CaseError as err:
                     raise CaseError(f"series '{name}': {err}") from err
+        self._objects_from(data)
+
+    def _objects_from(self,data):
+        """Ancillary objects of a `ppc` dict (`objects`; GLM: also
+        `objects_note`), checked one by one; a case whose objects cannot all
+        be checked keeps none of them editable"""
+        self.objects,self.objects_note = [],data.get("objects_note")
+        given = data.get("objects",[])
+        if given is None:
+            self.objects = None
+            return
+        try:
+            for obj in given:
+                self.objects.append(_objects.check(self,obj))
+        except (_objects.ObjectError,TypeError,AttributeError,KeyError) as err:
+            self.objects,self.objects_note = None,f"ancillary object not valid: {err}"
 
     def _default_areas(self):
         """Areas rows rebuilt from the bus areas (see `_price_ref`)"""
@@ -817,6 +842,8 @@ class Case:
                 data["geotags"] = list(self.geotags)
             if self.series:
                 data["series"] = copy.deepcopy(self.series)
+            if self.objects:
+                data["objects"] = copy.deepcopy(self.objects)
         return data
 
     def to_dict(self) -> dict:
@@ -832,6 +859,8 @@ class Case:
             "geotags": list(self.geotags),
             "series": _jsonsafe(self.series),
             "series_combined": self._combined_info(),
+            "objects": copy.deepcopy(self.objects),
+            "objects_note": self.objects_note,
         }
 
     def dumps(self,fmt:str) -> str:
@@ -857,7 +886,7 @@ class Case:
 
     def _dump_py(self):
         out = io.StringIO()
-        name = self.name if self.name.isidentifier() else "case"
+        name = self.name if self.name.isidentifier() and not keyword.iskeyword(self.name) else "case"
         out.write(f'''"""PYPOWER case {name} (written by Arras PyPower)"""
 
 from numpy import array
@@ -906,6 +935,10 @@ def {name}():
                     for row in ser["values"]))
                 out.write("\n            ],\n        },\n")
             out.write("    ]\n")
+        if self.objects:
+            text = json.dumps(self.objects,indent=4).replace("\n","\n    ")
+            out.write("\n    ## ancillary objects of the pypower module (Arras PyPower Objects tab)\n"
+                f"    ppc[\"objects\"] = {text}\n")
         out.write("\n    return ppc\n")
         return out.getvalue()
 
@@ -964,6 +997,7 @@ def {name}():
             self._dump_glm_storage(out)
         if self.geotags:
             self._dump_glm_geodata(out)
+        _objects.dump_glm(self,out)
         if self.tables["areas"] != self._default_areas():
             named = sum(1 for r in self.tables["areas"] if r[AREAS_PPC])
             out.write(f"\n// {len(self.tables['areas'])} areas row(s) not written"
@@ -979,16 +1013,12 @@ def {name}():
         return out.getvalue()
 
     def _dump_glm_dclinecost(self,out):
-        """Write `dclinecost` rows as `dclinecost` objects (runtime class
-        with the `pypower.gencost` properties, parent the DC line)"""
-        out.write("\n//\n// dclinecost (module pypower has no DC line cost class;"
-            " same properties as pypower.gencost)\n//\n")
-        keywords = ",".join(f"{v}={k}" for k,v in sorted({0:"UNKNOWN",**COST_MODELS}.items()))
-        out.write(f"class {DCLINECOST_CLASS}\n{{\n    enumeration {{{keywords}}} model;\n"
-            "    double startup[$];\n    double shutdown[$];\n    char1024 costs;\n}\n")
+        """Write `dclinecost` rows as `pypower.dclinecost` objects (parent
+        the DC line; `arras-pypower` decision 1.12)"""
+        out.write("\n//\n// dclinecost\n//\n")
         ndc = len(self.tables["dcline"])
         for n,(model,startup,shutdown,_,costs) in enumerate(self.tables["dclinecost"]):
-            out.write(f'object {DCLINECOST_CLASS}\n{{\n    name "pp_dclinecost_{n+1}";\n'
+            out.write(f'object pypower.{DCLINECOST_CLASS}\n{{\n    name "pp_dclinecost_{n+1}";\n'
                 f'    parent "pp_dcline_{n%ndc+1 if ndc else n+1}";\n'
                 f'    model {COST_MODELS.get(model,"UNKNOWN")};\n'
                 f'    startup {_fmt(startup)} $;\n    shutdown {_fmt(shutdown)} $;\n'
@@ -1136,6 +1166,9 @@ def {name}():
                     cascade = True
             if value != old and self._series_rekey("bus",lambda key: value if key == old else key):
                 cascade = True
+            if value != old and any(o["parent"] == {"table":"bus","key":old} for o in self.objects or []):
+                _objects.bus_renumbered(self,old,value)
+                cascade = True
         if table == "areas" and column == "area":
             old = record[0]
             if value != old and any(r[0] == value for r in self.tables["areas"]):
@@ -1235,6 +1268,8 @@ def {name}():
             raise
         if table in ("gen","dcline") and index < len(rows) - 1:
             self._series_rekey(table,lambda key: key + 1 if key > index else key)
+        if table in ("gen","branch") and index < len(rows) - 1:
+            _objects.rows_inserted(self,table,index)
         if table == "gen" and index < len(rows) - 1:
             for store in self.tables["storage"]:
                 if store[0] > index:
@@ -1247,6 +1282,72 @@ def {name}():
                 else [2,0.0,0.0,3,"0,0,0"]
             costs.insert(index,template)
         return index
+
+    # ----- ancillary objects (pypower.editor._objects) -----
+
+    def _editable_objects(self):
+        if self.objects is None:
+            raise CaseError("the ancillary objects of this model cannot be edited: "
+                + (self.objects_note or "they could not be read"))
+
+    def add_object(self,obj:dict) -> str:
+        """Add an ancillary object (`class`, `name` (default: the first free
+        `CLASS_N`), `parent`, `values`); returns its name
+
+        Exceptions
+        ----------
+          - `CaseError`: the objects cannot be edited, or the object is not
+            valid (`pypower.editor._objects.check`)
+        """
+        self._editable_objects()
+        obj = dict(obj)
+        if not obj.get("name"):
+            obj["name"] = _objects.new_name(self,obj.get("class"))
+        try:
+            self.objects.append(_objects.check(self,obj))
+        except _objects.ObjectError as err:
+            raise CaseError(str(err)) from err
+        return self.objects[-1]["name"]
+
+    def set_object(self,name:str,obj:dict) -> str:
+        """Replace the ancillary object `name` (its class, name, parent, and
+        values may change; powerlines composed into it follow a new name);
+        returns its name"""
+        self._editable_objects()
+        index = next((n for n,o in enumerate(self.objects) if o["name"] == name),None)
+        if index is None:
+            raise CaseError(f"no object named '{name}'")
+        try:
+            new = _objects.check(self,obj,replacing=name)
+        except _objects.ObjectError as err:
+            raise CaseError(str(err)) from err
+        if new["class"] != "powerline" and any(o["parent"] == {"table":"powerline","key":name}
+                for o in self.objects):
+            raise CaseError(f"powerlines are composed into '{name}': it must stay a powerline")
+        self.objects[index] = new
+        if new["name"] != name:
+            _objects.rename(self,name,new["name"])
+        return new["name"]
+
+    def delete_objects(self,names:list[str]) -> int:
+        """Delete ancillary objects by name, with the powerlines composed
+        into them; returns the number deleted"""
+        self._editable_objects()
+        try:
+            return _objects.delete(self,list(names))
+        except _objects.ObjectError as err:
+            raise CaseError(str(err)) from err
+
+    def auto_objects(self,table:str,cls:str) -> tuple[list[str],list[str]]:
+        """Add the objects of class `cls` under parent table `table` that
+        the case data gives and that are missing (`_objects.AUTO`); returns
+        their names and notes on what was skipped"""
+        self._editable_objects()
+        try:
+            added,notes = _objects.auto(self,table,cls)
+        except _objects.ObjectError as err:
+            raise CaseError(str(err)) from err
+        return [o["name"] for o in added],notes
 
     def delete_rows(self,table:str,rows:list[int],cascade:bool=False) -> dict:
         """Delete rows
@@ -1276,6 +1377,7 @@ def {name}():
         for row in rows:
             self._check(table,row)
         removed = {t:0 for t in TABLES}
+        removed["objects"] = 0
         rows = sorted(set(rows),reverse=True)
         if table == "bus":
             numbers = {self.tables["bus"][r][0] for r in rows}
@@ -1298,6 +1400,7 @@ def {name}():
                     removed[k] += v
             self.geodata = [g for g in self.geodata if g[0] not in numbers]
             self._series_rekey("bus",lambda key: None if key in numbers else key)
+            removed["objects"] += _objects.rows_deleted(self,"bus",list(numbers))
         cost = {v:k for k,v in COST_TABLES.items()}.get(table)
         if cost and self.tables[cost]:
             ngen = len(self.tables[table])
@@ -1310,6 +1413,8 @@ def {name}():
         for r in rows:
             del self.tables[table][r]
             removed[table] += 1
+        if table in ("gen","branch"):
+            removed["objects"] += _objects.rows_deleted(self,table,rows)
         if table in ("gen","dcline"):
             gone = {r+1 for r in rows}
             self._series_rekey(table,lambda key: None if key in gone
@@ -2495,6 +2600,13 @@ def {name}():
             if series and series["storage"] and cvx_options["preparation"] != "default":
                 raise CaseError("storage needs the default cvxopf preparation (Settings tab)")
         ppc = self.to_ppc(arrays=True)
+        # loads that are on add their demand to their buses, as in the module
+        # (Auto under Bus > Load moves the bus demand into them)
+        demand = _objects.load_demand(self)
+        for n,row in enumerate(self.tables["bus"]):
+            if row[0] in demand:
+                ppc["bus"][n,2] += demand[row[0]].real
+                ppc["bus"][n,3] += demand[row[0]].imag
         # buses with no in-service branch make the solver fail; solve them as isolated
         connected = {r[k] for r in self.tables["branch"] if r[10] == 1 and r[0] != r[1] for k in (0,1)}
         isolated = [r[0] for r in self.tables["bus"] if r[1] != 4 and r[0] not in connected] \
@@ -3201,7 +3313,7 @@ def _parse_glm(text):
     text = "\n".join("" if line.strip().startswith("#") else line for line in text.splitlines())
     data = {"version":"2","baseMVA":100.0,"bus":[],"gen":[],"branch":[],"gencost":[],"dcline":[]}
     geodata = []
-    names = {"bus":{},"gen":{}}
+    names = {"bus":{},"gen":{},"branch":{}}
     objects = {t:[] for t in _SOLVER_CLASSES}
     others = {}
     geoclass,geoobjects = None,[]
@@ -3298,6 +3410,7 @@ def _parse_glm(text):
                 if bus not in names["bus"]:
                     raise CaseError(f"branch object {n+1} {ref} '{bus}' is not a bus")
                 row[j] = names["bus"][bus]
+        names["branch"][_unquote(props.get("name",f"pp_branch_{n+1}"))] = n
         data["branch"].append(row)
     # costs, ordered by parent generator
     data["gencost"] = _glm_costs(objects["gencost"],names["gen"])
@@ -3345,13 +3458,44 @@ def _parse_glm(text):
         data["geotags"] = tags
     if geodata:
         data["geodata"] = geodata
+    found = _glm_ancillary(text)
+    if directives:
+        objects,reason = None,"the model has # directives, which can add objects the editor does not see"
+    else:
+        objects,reason = _objects.read_glm(found,names)
+    data["objects"] = objects
+    if objects is not None:
+        for cls in _objects.CLASSES:
+            others.pop(cls,None)
+    elif found:
+        data["objects_note"] = reason
+        notes.append(f"ancillary objects not editable ({reason}); saving to GLM keeps them")
     if directives:
         others["# directive"] = directives
     if others:
         notes.append("not edited (only module pypower bus, gen, branch, gencost and dcline data "
-            "are edited; saving to GLM keeps the rest, saving to .py or .json drops it): "
+            "and the ancillary objects of the Objects tab are edited; saving to GLM keeps the "
+            "rest, saving to .py or .json drops it): "
             + ", ".join(f"{v} {k}" for k,v in sorted(others.items())))
     return data,notes
+
+def _glm_ancillary(text,enclosing=None,found=None):
+    """The objects of the ancillary classes (`pypower.editor._objects`) in
+    GLM text, top level and nested: `(class, name, props, enclosing,
+    nested)` in file order (see `_objects.read_glm`)"""
+    found = [] if found is None else found
+    for header,body in _glm_blocks(text):
+        words = header.split()
+        if len(words) < 2 or words[0] != "object":
+            continue
+        oclass = words[1].split(":")[0]
+        oclass = oclass[8:] if oclass.startswith("pypower.") else oclass
+        props = _glm_props(body)
+        name = _unquote(props["name"]) if "name" in props else (words[1] if ":" in words[1] else None)
+        if oclass in _objects.CLASSES:
+            found.append((oclass,name,props,enclosing,bool(re.search(r"\bobject\s",body))))
+        _glm_ancillary(body,name,found)
+    return found
 
 def _glm_costs(objects,parents):
     """Read cost objects (`gencost` or `dclinecost`) as matrix rows ordered
@@ -3406,9 +3550,14 @@ def _glm_geodata(geodata,tags,objects,buses,notes):
     return out,tags
 
 GLM_OWNS = ("pypower.bus","pypower.gen","pypower.branch","pypower.gencost","pypower.dcline",
-    DCLINECOST_CLASS,STORAGE_CLASS,GEODATA_CLASS)
-"""Classes whose objects the GLM output writes (`PypowerEditor.owns`); the
-others are kept by `save_glm()`"""
+    "pypower.dclinecost",DCLINECOST_CLASS,STORAGE_CLASS,GEODATA_CLASS)
+"""Classes whose objects the GLM output writes (`PypowerEditor.owns` with
+`GLM_OWNS_OBJECTS`); the others are kept by `save_glm()`. `dclinecost`
+without module is the runtime class that earlier versions wrote."""
+
+GLM_OWNS_OBJECTS = tuple(f"pypower.{c}" for c in _objects.CLASSES)
+"""The ancillary classes, which the GLM output also writes when the case's
+ancillary objects could be read (`Case.objects` is not `None`)"""
 
 def has_macros(path:str) -> bool:
     """Whether a GLM file has `#` directives (macros), which `save_glm()` expands"""
@@ -3422,7 +3571,9 @@ def save_glm(case:"Case",path:str,source:str|None=None) -> list[str]:
     """Write `case` to the GLM file `path`, keeping the other objects of `source`
 
     The objects of `GLM_OWNS` in `source` (default: `path`, when it exists)
-    are replaced by the case's; every other part of the model (the clock,
+    are replaced by the case's, and those of `GLM_OWNS_OBJECTS` too unless
+    the case's ancillary objects could not be read (`Case.objects` is
+    `None`); every other part of the model (the clock,
     the objects of the module's other classes and of other modules, and
     their references to the case's objects by name) is kept, as each module
     writes it (`arras.editor.save_model()`, `arras` decision 16.13). The
@@ -3442,7 +3593,8 @@ def save_glm(case:"Case",path:str,source:str|None=None) -> list[str]:
     """
     from arras.editor import save_model, EditorError # pylint: disable=import-outside-toplevel
     try:
-        notes = save_model(path,case.dumps("glm"),GLM_OWNS,source)
+        owns = GLM_OWNS + (GLM_OWNS_OBJECTS if case.objects is not None else ())
+        notes = save_model(path,case.dumps("glm"),owns,source)
     except EditorError as err:
         raise CaseError(str(err)) from err
     _logger.info("saved %s (other objects kept): %s",path,case.size())

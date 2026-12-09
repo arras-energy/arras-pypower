@@ -18,8 +18,8 @@ starts it with `python -m pypower.editor serve FILE --host HOST -p PORT
 decision 16.16). The page has no top bar or tab bar of its own: following
 `arras`'s `UIDESIGN.md`, it exports to the Arras Energy page
 
-  - its tabs *Network*, *Case*, and *Multistep*, shown between *Project*
-    and *Results*;
+  - its tabs *Network*, *Case*, *Objects*, and *Multistep*, shown between
+    *Project* and *Results*;
 
   - its solvers *Run PF ▾* and *Run OPF ▾* (with *Multistep OPF* when
     cvxopf is installed), shown in the top bar after the module dropdown;
@@ -164,6 +164,16 @@ Given a case file, `pypower.editor.Case` is expected to satisfy:
      Multistep builder options (`multistep` of the cvxopf solve options,
      `pypower.editor._cvxopf.MULTISTEP_OPTIONS`) choose the temporal assembly and
      cvxopf `OPFOptions` such as branch limits and the lossy DC loss weight.
+
+  7. **Ancillary objects.** The *Objects* tab edits the module's objects
+     that reduce detailed models to the case tables (`Case.objects`,
+     `pypower.editor._objects`; issue #25): loads, powerplants, shunts,
+     and capacitors under *Bus ▸*, powerplants and condensers under
+     *Generator ▸*, powerlines, transformers, relays, and switches under
+     *Branch ▸*. *Auto* adds those the case data gives (`Case.auto_objects`;
+     loads take their bus's demand, and the PF adds the demand of the loads
+     that are on). They are read from and written to GLM, and kept in `.py`
+     and `.json` cases (`objects`); their parents follow the case rows.
 
 The *Agent* tab runs any number of agent sessions that read and edit the
 case through the same checked, undoable edits as the browser, optionally
@@ -405,9 +415,13 @@ class PypowerEditor(Editor):
     formats = ("glm","py","json","raw")
     new_formats = ("glm","py","json")
     owns = ("pypower.bus","pypower.gen","pypower.branch","pypower.gencost","pypower.dcline",
-        "dclinecost","pp_storage","pp_geodata")
-    """The classes the editor writes (`pypower.editor.case.GLM_OWNS`); saving a
-    GLM model keeps the objects of the others (`arras` decision 16.13)"""
+        "pypower.dclinecost","dclinecost","pp_storage","pp_geodata",
+        "pypower.load","pypower.powerplant","pypower.shunt","pypower.capacitor","pypower.condenser",
+        "pypower.powerline","pypower.transformer","pypower.relay","pypower.switch")
+    """The classes the editor writes (`pypower.editor.case.GLM_OWNS` and
+    `GLM_OWNS_OBJECTS`); saving a GLM model keeps the objects of the others
+    (`arras` decision 16.13), and those of the ancillary classes when the
+    editor could not read them (`Case.objects` is `None`)"""
 
     embeds = True
     """The page runs inside the Arras Energy page and exports its tabs,
