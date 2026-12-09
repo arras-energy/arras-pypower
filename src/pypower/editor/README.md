@@ -73,7 +73,7 @@ Changes made to the ppedit files, and only these:
     decisions 16.14 to 16.21; `EDITOR.embeds`): `static/index.html` has no
     top bar, tab bar, About dialog, Results, or Issues views, and its
     Settings view keeps only the case settings and the cvxopf options.
-    `static/app.js` exports its tabs (Network, Case, Multistep), its
+    `static/app.js` exports its tabs (Network, Case, Objects, Multistep), its
     solvers (Run PF ▾, Run OPF ▾ with Multistep OPF), its display
     precision keys, state, results, and issues to the Arras Energy page
     with `window.postMessage()` (`exportAll()`, `resultsPayload()`,
@@ -110,6 +110,30 @@ Changes made to the ppedit files, and only these:
     and switches, the reference bus, disconnected buses, and the loading
     scale or bands when branches have loading values), and is hidden when
     it has nothing to explain. ppedit listed every entry of the style.
+12. Objects tab (#25, `arras-pypower` decision 1.15): the module's
+    ancillary objects (`load`, `powerplant`, `shunt`, `capacitor` on
+    buses; `powerplant`, `condenser` on generators; `powerline`,
+    `transformer`, `relay`, `switch` on branches) are edited in a tab of
+    their own, `_objects.py`. A menu cascade picks the parent table and
+    the class (**Bus ▸ Load**, ...); the list shows that class's objects,
+    which **+ Add**, **Edit** (or a double-click), **Delete selected**, and
+    **Auto** (the objects the case data gives: loads from bus demand,
+    which moves into them; capacitors from bus `Bs`; powerplants and
+    condensers from generators; powerlines and transformers from
+    branches; open switches on branches out of service) change through
+    `POST /api/objects/add|set|delete|auto` as undoable edits. `Case.objects`
+    holds them; they are read from GLM (nested ones too) and written to
+    GLM, `.py`, and `.json` (`objects`), and their parents follow row
+    insertions, deletions, and bus renumbering. A GLM model whose objects
+    cannot all be read (`#` directives, a parent that is not a case
+    object, an unnamed object with objects nested in it) keeps them read
+    only, and saving keeps them as they are (`GLM_OWNS_OBJECTS` is left
+    out of the owned classes). The editor's PF adds the demand of the
+    loads that are on to their buses, as the module does. DC line costs
+    are written as `pypower.dclinecost` objects (`arras-pypower`
+    decision 1.12), no longer as a runtime class `dclinecost`, which is
+    still read. A case named after a Python keyword (a file `in.glm`) is
+    written to `.py` as `case()`.
 
 Kept as in ppedit: the API, the `X-PPEdit` request header, the session
 cookie name, the tests (with their names and the branding changes), and

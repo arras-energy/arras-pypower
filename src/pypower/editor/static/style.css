@@ -536,3 +536,30 @@ dialog.panel-dialog { width: 520px; }
 dialog.ask-dialog { max-width: 460px; }
 dialog.ask-dialog p { white-space: pre-line; margin: 0 0 12px; }
 dialog.ask-dialog .close-row { gap: 8px; }
+
+/* Objects tab: the menu cascade (parent table > class), the list, the object dialog */
+.dropdown.cascade { overflow: visible; max-height: none; min-width: 190px; }
+.cascade-item { position: relative; }
+.cascade-item > button { display: flex; justify-content: space-between; gap: 16px; }
+.cascade-item > button .sub, .submenu button .sub { color: var(--muted); font-size: 11px; }
+.submenu {
+  display: none; position: absolute; left: 100%; top: -5px; z-index: 31; min-width: 200px;
+  background: var(--panel); border: 1px solid var(--line-strong); border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px;
+}
+.cascade-item:hover > .submenu, .cascade-item:focus-within > .submenu { display: block; }
+.cascade-item:hover > button, .cascade-item:focus-within > button { background: var(--sel); }
+.submenu button { display: flex; justify-content: space-between; gap: 16px; }
+.submenu button.current { font-weight: 600; }
+.obj-note { padding: 8px 14px; background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid var(--line); }
+.obj-summary { padding: 6px 14px; color: var(--muted); border-bottom: 1px solid var(--line); background: var(--panel); }
+#obj-grid td.text { padding: 5px 8px; font-family: var(--mono); font-size: 12px; white-space: nowrap; text-align: left; }
+#obj-grid td.text.default { color: var(--muted); }
+#obj-grid thead th { text-align: left; }
+#obj-grid tbody tr { cursor: default; }
+dialog.object-dialog { width: 600px; max-height: 86vh; overflow: auto; }
+.object-dialog .panel-row label.req::after { content: " *"; color: var(--err); }
+.object-dialog .panel-row input, .object-dialog .panel-row select { width: 100%; border: 1px solid var(--line-strong); border-radius: 5px; padding: 4px 8px; }
+.object-dialog .panel-row .unit { color: var(--muted); font-size: 11px; }
+.object-dialog .field { display: grid; grid-template-columns: minmax(0,1fr) 84px; align-items: center; gap: 6px; }
+.object-dialog .err-text { color: var(--err); min-height: 1.2em; margin: 6px 0 0; }

@@ -97,8 +97,8 @@ def test_glm_import():
     assert case.tables["dcline"] == [[1,3,1,10.0,9.8,0.0,0.0,1.02,1.0,0.0,50.0,
         0.0,0.0,-20.0,20.0,0.0,0.02]]
     assert case.tables["bus"][1][11] == 1.1 # default Vmax
-    assert "1 load" in case.notes[0] and "1 powerplant" in case.notes[0]
-    assert "# directive" not in case.notes[0]
+    assert not case.notes # the load and the powerplant are edited (Objects tab)
+    assert [(o["class"],o["name"]) for o in case.objects] == [("load","load_3"),("powerplant","pp_plant_1")]
     assert case.validate() == []
 
 def test_glm_output_matches_module_conventions():
@@ -146,7 +146,7 @@ def test_delete_bus_requires_cascade():
     with pytest.raises(CaseError):
         case.delete_rows("bus",[0])
     removed = case.delete_rows("bus",[0],cascade=True)
-    assert removed == {"bus":1,"gen":1,"branch":1,"gencost":1,"dcline":0,"dclinecost":0,"storage":0,"areas":0}
+    assert removed == {"bus":1,"gen":1,"branch":1,"gencost":1,"dcline":0,"dclinecost":0,"storage":0,"areas":0,"objects":0}
     numbers = {r[0] for r in case.tables["bus"]}
     assert all(g[0] in numbers for g in case.tables["gen"])
     assert all(b[0] in numbers and b[1] in numbers for b in case.tables["branch"])

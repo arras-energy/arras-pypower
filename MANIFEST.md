@@ -26,6 +26,7 @@ adds, moves, or deletes a file.
 - Port or change an autotest: `src/pypower/_test/data/` and its `README.md`; `src/pypower/_test/test_pypower_autotest.py`
 - Regenerate the case GLM files: `src/pypower/_test/data/make_cases.py` (run in that folder)
 - Re-run the validation: `src/pypower/_validate/validate_reference.py`; results in `src/pypower/_validate/README.md`
+- Change the editor's Objects tab (ancillary objects): `src/pypower/editor/_objects.py`, the objects section of `static/app.js`, `Case.add_object` ... in `case.py`; tests in `src/pypower/editor/_test/test_editor_objects.py`
 - Change the model editor (Arras PyPower): `src/pypower/editor/` (record changes from ppedit in its `README.md`); tests in `src/pypower/editor/_test/`; the `arras --edit` API is `arras.editor` in `arras-energy/arras`
 - Update docs: the docstrings (pdoc), `README.md` (its examples are doctests)
 - Update the data dictionary after a class, property, or global changes: `python3 .github/datamodel.py` (writes `DATAMODEL.json` and `DATAMODEL.md`; `REFERENCES` in it names the classes each `object` property refers to, `GROUPS` splits the class diagram)
@@ -96,6 +97,7 @@ adds, moves, or deletes a file.
 | `src/pypower/editor/cli.py` | `main()`: serve, convert, check | tested by `_test/test_editor_cli.py` |
 | `src/pypower/editor/claude.py` | Agent tab sessions (Anthropic Messages API) | tested by `_test/test_editor_claude.py` (fake client) |
 | `src/pypower/editor/_branding.py` | `APP_NAME = "Arras PyPower"`, `APP_MARK` | private |
+| `src/pypower/editor/_objects.py` | Objects tab: menu, schema, checks, Auto rules, GLM input and output of the ancillary objects | private; tested by `_test/test_editor_objects.py` |
 | `src/pypower/editor/_cvxopf.py`, `src/pypower/editor/_dcline.py`, `src/pypower/editor/_psse.py`, `src/pypower/editor/_solveproc.py`, `src/pypower/editor/_tableio.py` | cvxopf solvers, DC line model (uses `pypower8.toggle_dcline`), PSS/E input, background solves, table import/export | private; tested by `_test/test_editor_<name>.py` |
 | `src/pypower/editor/static/index.html`, `src/pypower/editor/static/app.js`, `src/pypower/editor/static/style.css` | the editor page, shown in a frame of the Arras Energy page (decision 1.8b) | `app.js` 4150 lines; read by section; the page protocol is in its "page protocol" section |
 | `src/pypower/editor/static/vendor/plotly-basic.min.js`, `src/pypower/editor/static/vendor/plotly-LICENSE.txt` | vendored Plotly (ppedit decision #2) | 1 MB minified; don't read |

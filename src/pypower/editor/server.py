@@ -67,6 +67,16 @@ open case was read, see `pypower.editor.Case.source`, or `null`), and `loads_off
     `loads_off` lists the loads switched off as `[bus, Pd, Qd]`
   - `POST /api/rows`: `{"table", "values"?, "after"?}` add a row
   - `POST /api/rows/delete`: `{"table", "rows": [...], "cascade"?}`
+    (`removed` also counts the ancillary objects deleted with their parents)
+  - `POST /api/objects/add`: `{"object"}` add an ancillary object (`class`,
+    `name`?, `parent`, `values`; see `pypower.editor._objects`); state with
+    `name`
+  - `POST /api/objects/set`: `{"name", "object"}` replace an ancillary object
+  - `POST /api/objects/delete`: `{"names": [...]}` delete ancillary objects
+    (and the powerlines composed into them); state with `removed`
+  - `POST /api/objects/auto`: `{"table", "class"}` add the objects of `class`
+    under parent table `table` that the case data gives (`Case.auto_objects`);
+    state with `added` (names) and `notes`; all four are undoable
   - `POST /api/table/import`: `{"table", "filename", "data", "rows"?, "dropna"?, "range"?}`
     read table data from a file (`data`: its contents in base64; the
     format comes from the `filename` extension, see
@@ -224,6 +234,7 @@ from flask import Flask, jsonify, request, send_from_directory, Response, redire
 from pypower.editor.case import Case, CaseError, COLUMNS, RESULT_COLUMNS, TABLES, FORMATS, INPUT_FORMATS, \
     builtin_cases, solvers, writable_format, save_glm, has_macros
 from pypower.editor import _branding as branding
+from pypower.editor._objects import meta as objects_meta
 from pypower.editor.claude import Sessions
 from pypower.editor._solveproc import SolveJob, describe
 from pypower.editor._tableio import table_formats, table_read_formats, read_rows, dump_rows, \
@@ -500,15 +511,17 @@ class Editor:
         return (copy.deepcopy(self.case.tables),self.case.baseMVA,
             self.case.version,self.case.name,
             copy.deepcopy(self.case.geodata),list(self.case.geotags),
-            copy.deepcopy(self.loads_off),copy.deepcopy(self.case.series))
+            copy.deepcopy(self.loads_off),copy.deepcopy(self.case.series),
+            copy.deepcopy(self.case.objects))
 
     def _restore(self,snap):
-        tables,base,version,name,geodata,geotags,loads_off,series = snap
+        tables,base,version,name,geodata,geotags,loads_off,series,objects = snap
         self.case.tables = copy.deepcopy(tables)
         self.case.baseMVA,self.case.version,self.case.name = base,version,name
         self.case.geodata,self.case.geotags = copy.deepcopy(geodata),list(geotags)
         self.loads_off = copy.deepcopy(loads_off)
         self.case.series = copy.deepcopy(series)
+        self.case.objects = copy.deepcopy(objects)
 
     def _prune_loads_off(self):
         # a switched-off load stays off only while its bus exists with Pd = Qd = 0
@@ -768,6 +781,7 @@ def create_app(case:Case|None=None,path:str|None=None,allow_remote:bool=False,
     def meta():
         from pypower.editor import __version__ # pylint: disable=import-outside-toplevel
         return jsonify(columns=COLUMNS,result_columns=RESULT_COLUMNS,tables=TABLES,
+            objects=objects_meta(),
             builtin=builtin_cases(),
             formats=list(FORMATS.values()),input_formats=list(INPUT_FORMATS.values()),
             table_formats=table_formats(),table_read_formats=table_read_formats(),solvers=solvers(),version=__version__,about=about(),app_name=branding.APP_NAME or "Arras PyPower",
@@ -853,6 +867,42 @@ def create_app(case:Case|None=None,path:str|None=None,allow_remote:bool=False,
                 [int(x) for x in data["rows"]],bool(data.get("cascade"))))
             out = editor.state(True)
             out["removed"] = removed
+            return jsonify(out)
+
+    @app.post("/api/objects/add")
+    def add_object():
+        data = body()
+        with editor.lock:
+            name = editor.edit(lambda: editor.case.add_object(data["object"]))
+            out = editor.state()
+            out["name"] = name
+            return jsonify(out)
+
+    @app.post("/api/objects/set")
+    def set_object():
+        data = body()
+        with editor.lock:
+            name = editor.edit(lambda: editor.case.set_object(data["name"],data["object"]))
+            out = editor.state()
+            out["name"] = name
+            return jsonify(out)
+
+    @app.post("/api/objects/delete")
+    def delete_objects():
+        data = body()
+        with editor.lock:
+            out_removed = editor.edit(lambda: editor.case.delete_objects(list(data["names"])))
+            out = editor.state()
+            out["removed"] = out_removed
+            return jsonify(out)
+
+    @app.post("/api/objects/auto")
+    def auto_objects():
+        data = body()
+        with editor.lock:
+            added,notes = editor.edit(lambda: editor.case.auto_objects(data["table"],data["class"]))
+            out = editor.state()
+            out["added"],out["notes"] = added,notes
             return jsonify(out)
 
     @app.post("/api/table/import")
