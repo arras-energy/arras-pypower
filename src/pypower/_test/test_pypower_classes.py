@@ -78,6 +78,24 @@ def test_opf(helpers):
     runner = helpers.run(helpers.THREE_BUS + "module pypower { enable_opf TRUE; }")
     assert any("requires the number of gencost records (0)" in x for x in helpers.warnings(runner))
 
+def test_opf_piecewise(helpers):
+    """Piecewise linear gencosts dispatch their generators (gridlabd's
+    `NCOST` makes this OPF fail, `pypower.solver` Differences 5): a cheap
+    second generator on bus 2, capped at 60 MW, runs at its limit"""
+    glm = helpers.THREE_BUS.replace("rateA 100 MVA", "rateA 250 MVA").replace(
+        "object bus { name b2; type PQ; baseKV 230 kV; Pd 50 MW; Qd 20 MVAr; }",
+        "object bus { name b2; type PV; baseKV 230 kV; Pd 50 MW; Qd 20 MVAr;"
+        " object gen { name g2; Pmax 60 MW; Qmax 100 MVAr; Qmin -100 MVAr; }; }") + """
+        module pypower { enable_opf TRUE; maximum_iterations_opf 100; opf_feasibility_tolerance 1e-6;
+            opf_gradient_tolerance 1e-6; opf_condition_tolerance 1e-6; opf_cost_tolerance 1e-6; }
+        object gencost { parent g1; model PIECEWISE; costs "0,0,100,2000,200,5000"; }
+        object gencost { parent g2; model PIECEWISE; costs "0,0,60,600"; }
+        """
+    runner = helpers.run(glm)
+    assert runner.returncode == exitcodes.SUCCESS, runner.stderr
+    assert value(runner, "g2", "Pg") == pytest.approx(60, abs=1e-3)
+    assert 30 < value(runner, "g1", "Pg") < 30.5 # the rest of the 90 MW load and the losses
+
 def test_verbose(helpers):
     """Module and object messages follow the `verbose` global and the
     message flags"""

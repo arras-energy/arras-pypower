@@ -43,9 +43,12 @@ Given `pf_case`, `solver()` is expected to:
    `PDIPM_MAX_IT`, `PDIPM_FEASTOL`, `PDIPM_GRADTOL`, `PDIPM_COMPTOL`,
    `PDIPM_COSTTOL`;
 3. pass PYPOWER only the generators whose status (column 7) is 1, and the
-   cost rows of those generators;
-4. raise (and so return `False`) when no bus is of type REF or PV, or when
-   `gencost` is given empty;
+   cost rows of those generators, with `NCOST` the number of coefficients
+   (polynomial) or of `x,y` points (piecewise linear), padded with zeros
+   to the longest row;
+4. raise (and so return `False`) when no bus is of type REF or PV, when
+   `gencost` is given empty, or when a piecewise linear cost is not two or
+   more `x,y` points;
 5. run `runopf()` when `gencost` is given, else `runpf()`;
 6. when `save_case` is true, write the case data before the solution
    (`MODELNAME_casedata.FORMAT`) and the solution
@@ -119,6 +122,12 @@ Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
    a rating (PYPOWER's PIPS OPF fails). Results can differ from PYPOWER
    where MATPOWER 8.1 changed or fixed behavior; pypower8's documentation
    lists these changes.
+5. A piecewise linear cost (model 1) is passed with `NCOST` the number of
+   its `x,y` points, as PYPOWER reads it; gridlabd passes the number of
+   values (twice as many), so PYPOWER reads past the row and its OPF
+   fails. Cost rows of different lengths (piecewise linear and
+   polynomial, or polynomials of different orders) are padded with zeros;
+   gridlabd builds a ragged array, which numpy 2 refuses.
 
 References
 ----------
@@ -458,12 +467,7 @@ def _solve(pf_case:dict) -> dict|bool|None:
             sys.stderr.write(_debug_tables(casedata, genmap, "gen"))
 
         if 'gencost' in pf_case and 'gen' in pf_case:
-            costdata = []
-            for cost in [x for n, x in enumerate(pf_case['gencost']) if pf_case['gen'][n][7] == 1]:
-                costs = [float(x) for x in cost[3].split(',')]
-                costdata.append([int(cost[0]), cost[1], cost[2], len(costs)])
-                costdata[-1].extend(costs)
-            casedata['gencost'] = array(costdata)
+            casedata['gencost'] = _costs([x for n, x in enumerate(pf_case['gencost']) if pf_case['gen'][n][7] == 1])
             if debug and verbose:
                 print("")
                 sys.stderr.write(_debug_tables(casedata, genmap, "gencost"))
@@ -513,6 +517,24 @@ def _solve(pf_case:dict) -> dict|bool|None:
             return None
         _exception_line(e_type, e_value, e_trace, debug)
         return False
+
+def _costs(rows:list) -> Any:
+    """PYPOWER cost rows from the module's rows `[model, startup, shutdown,
+    "c1,c2,..."]`: `NCOST` is the number of coefficients of a polynomial
+    cost (model 2) or the number of `x,y` points of a piecewise linear cost
+    (model 1), and the rows are padded with zeros to the longest one"""
+    costdata = []
+    for cost in rows:
+        costs = [float(x) for x in str(cost[3]).split(',') if x.strip()]
+        if int(cost[0]) == 1:
+            if len(costs) < 4 or len(costs) % 2:
+                raise PypowerError(f"piecewise linear cost '{cost[3]}' is not two or more x,y points")
+            ncost = len(costs)//2
+        else:
+            ncost = len(costs)
+        costdata.append([int(cost[0]), cost[1], cost[2], ncost] + costs)
+    width = max((len(x) for x in costdata), default=4)
+    return array([x + [0.0]*(width-len(x)) for x in costdata])
 
 def _exception_line(e_type:Any, e_value:Any, e_trace:Any, debug:bool) -> None:
     """The exception line gridlabd's solver writes, with the traceback when
