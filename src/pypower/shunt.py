@@ -42,7 +42,11 @@ expected to:
    blocks 2 to 8; a `dwell_time` that is not positive; a `CONTINUOUS_V`
    shunt without a positive `control_gain`, and a `DISCRETE_V` shunt
    without steps;
-2. at each precommit and sync, when `ONLINE` and both buses have a
+2. at each presync (the case data of its bus), when `ONLINE` and both
+   buses have a voltage magnitude above 0.001, add the admittance to the
+   bus (`REAL`: to `Pd`; `REACTIVE`: its negative to `Qd`); when
+   `OFFLINE`, set the admittance to 0;
+3. at each postsync (the solution), when `ONLINE` and both buses have a
    voltage magnitude above 0.001: wait until `dwell_time` after its last
    step; then, with the input voltage `V` (`Vm` or `Va` of the remote bus)
    below `voltage_low` or above `voltage_high`, step the admittance up or
@@ -51,18 +55,24 @@ expected to:
    change it by `(Vref-V) control_gain` within
    `-admittance_1..admittance_1`, where `Vref` is the limit crossed
    (`CONTINUOUS_V`, which then also waits `dwell_time` after a change);
-   then add the admittance to the bus (`REAL`: to `Pd`; `REACTIVE`: its
-   negative to `Qd`), and ask to run again when the dwell time ends; when
-   `OFFLINE`, set the admittance to 0.
+   ask to run again at once when the admittance changed (so that the next
+   presync adds it), else when the dwell time ends.
+
+Events
+------
+
+| Event | Does |
+| ----- | ---- |
+| `presync` | adds the admittance to the bus's case data |
+| `postsync` | controls the admittance from the solved voltage |
 
 Caveats
 -------
 
 - `voltage_high` and `voltage_low` have no unit; give them in the unit of
   the input (per unit for `MAGNITUDE`, degrees for `ANGLE`).
-- The bus resets its `Pd` and `Qd` in its presync, which comes after the
-  shunt's precommit, so only the sync adds the admittance to the
-  solution.
+- The bus resets its `Pd` and `Qd` in its presync, before the shunt's
+  presync adds the admittance.
 
 Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
 -----------------------------------------------------------------
@@ -74,6 +84,13 @@ Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
    iteration until it reaches a limit (arras-energy/gridlabd#409).
 2. A `REACTIVE` shunt changes only the bus's `Qd`; gridlabd also adds its
    admittance to `Pd` (arras-energy/gridlabd#408).
+3. The admittance is added to the bus in presync and controlled in
+   postsync, from the voltage of the solution just made; gridlabd
+   controls and adds it in precommit and sync, from the voltage of the
+   previous solution, and the bus discards what the precommit adds
+   (decision 1.13). A control step therefore makes the time step iterate
+   once more, and the first control decision of a run uses a solved
+   voltage instead of the case's initial voltage.
 
 References
 ----------
@@ -104,7 +121,7 @@ class Shunt(PypowerClass):
     """Behavior of class `shunt`"""
 
     NAME = "shunt"
-    PASSCONFIG = "BOTTOMUP|AUTOLOCK|OBSERVER"
+    PASSCONFIG = "PRETOPDOWN|POSTTOPDOWN|AUTOLOCK|OBSERVER"
     TRL = TRL_PROTOTYPE
     PROPERTIES = (
         ("control_mode", "enumeration", prop("shunt control mode", keywords=keywords(("FIXED", CM_FIXED),
@@ -121,7 +138,7 @@ class Shunt(PypowerClass):
         ("dwell_time[s]", "double", prop("control lockout")),
         ("control_gain[MVAr/pu.V]", "double", prop("proportional feedback control gain")),
     )
-    EVENTS = ("init", "precommit", "sync")
+    EVENTS = ("init", "presync", "postsync")
 
     @classmethod
     def state(cls, model:Any, name:str) -> dict[str,Any]:
@@ -186,14 +203,24 @@ class Shunt(PypowerClass):
         return True
 
     @classmethod
-    def precommit(cls, model:Any, name:str, t:int) -> int:
-        """`shunt::precommit()`"""
-        return update_control(model, name, t)
+    def presync(cls, model:Any, name:str, t:int) -> int: # pylint: disable=unused-argument
+        """Add the admittance to the bus (`shunt::update_bus()` as
+        `shunt::update_control()` calls it)"""
+        state = cls.state(model, name)
+        if get_int(model, name, "status") == CS_ONLINE:
+            if get_double(model, state["input_bus"], "Vm") > 1e-3 and get_double(model, state["output_bus"], "Vm") > 1e-3:
+                update_bus(model, name)
+        else:
+            set_double(model, name, "admittance", 0.0)
+        return TS_NEVER
 
     @classmethod
-    def sync(cls, model:Any, name:str, t:int) -> int:
-        """`shunt::sync()`"""
-        return update_control(model, name, t)
+    def postsync(cls, model:Any, name:str, t:int) -> int:
+        """Control the admittance from the solved voltage
+        (`shunt::update_control()` without the bus update)"""
+        before = get_double(model, name, "admittance")
+        t1 = update_control(model, name, t, add=False)
+        return t if get_double(model, name, "admittance") != before else t1
 
 def update_bus(model:Any, name:str) -> None:
     """`shunt::update_bus()`"""
@@ -208,8 +235,9 @@ def update_bus(model:Any, name:str) -> None:
         out.verbose("control output is REACTIVE")
         add_load(model, bus, 0, -admittance)
 
-def update_control(model:Any, name:str, t0:int, update_time:bool=False) -> int:
-    """`shunt::update_control()`"""
+def update_control(model:Any, name:str, t0:int, update_time:bool=False, add:bool=True) -> int:
+    """`shunt::update_control()`; with `add` false, the admittance is not
+    added to the bus (the presync adds it)"""
     # pylint: disable=too-many-locals,too-many-branches,too-many-statements,too-many-nested-blocks
     out = msg(model, name)
     state = Shunt.state(model, name)
@@ -291,7 +319,8 @@ def update_control(model:Any, name:str, t0:int, update_time:bool=False) -> int:
                     state["last_delta"] = 0.0
                 t1 = int(state["last_update"] + dwell)
             set_double(model, name, "admittance", admittance)
-        update_bus(model, name)
+        if add:
+            update_bus(model, name)
     else:
         set_double(model, name, "admittance", 0.0)
     t1 = TS_NEVER if t1 <= t0 else t1

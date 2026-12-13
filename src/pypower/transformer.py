@@ -28,15 +28,36 @@ Given a model, a transformer is expected to:
 3. at initialization, set the branch's `ratio` (tap ratio), `angle`
    (phase shift), `r` and `x` (impedance), `b` (susceptance), `rateA`
    (rated power), and `status`;
-4. at each precommit, refuse a tap ratio that is not positive (the run
-   stops), warn when it is outside 0.8 to 1.2, and set the branch's
-   `ratio` and `status`.
+4. at each precommit (its inputs), refuse a tap ratio that is not
+   positive (the run stops) and warn when it is outside 0.8 to 1.2;
+5. at each presync (the case data of its branch), set the branch's
+   `ratio`, `angle`, `r`, `x`, `b`, `rateA`, and `status`, which is `IN`
+   when the transformer is `IN` and every relay and switch on the branch
+   is closed.
+
+Events
+------
+
+| Event | Does |
+| ----- | ---- |
+| `precommit` | checks the tap ratio (external input) |
+| `presync` | writes the branch's case data |
 
 Caveats
 -------
 
 - The impedance is copied in ohms to the branch's `r` and `x`, which are
   per unit, as in gridlabd.
+
+Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
+-----------------------------------------------------------------
+
+1. The branch's case data is written in presync, at each iteration, and
+   includes `angle`, `r`, `x`, `b`, and `rateA`, so that changes of the
+   transformer's inputs during a run reach the solver; gridlabd writes
+   only `ratio` and `status`, in precommit (decision 1.13).
+2. The branch's `status` also follows the relays and switches on the
+   branch (decision 1.13).
 
 References
 ----------
@@ -48,8 +69,8 @@ References
 from typing import Any
 
 from ._base import PypowerClass, prop, keywords, msg
-from ._common import TS_NEVER, TS_INVALID, isa, parent_of, get_double, get_complex, get_int, set_double, set_int
-from .branch import Branch, BS_IN, BS_OUT
+from ._common import TS_NEVER, TS_INVALID, isa, parent_of, get_double, get_complex, get_int, set_double
+from .branch import Branch, set_status
 
 TS_OUT, TS_IN = 0, 1
 
@@ -57,6 +78,7 @@ class Transformer(PypowerClass):
     """Behavior of class `transformer`"""
 
     NAME = "transformer"
+    PASSCONFIG = "PRETOPDOWN|AUTOLOCK|OBSERVER"
     PROPERTIES = (
         ("impedance[Ohm]", "complex", prop("transformer impedance (Ohm)", flags="REQUIRED")),
         ("susceptance[S]", "double", prop(default="0 S")),
@@ -65,7 +87,7 @@ class Transformer(PypowerClass):
         ("phase_shift[deg]", "double", prop("transformer phase shift (deg) - use 30 for DY or YD transformers")),
         ("status", "enumeration", prop("transformer status (IN or OUT)", "IN", keywords=keywords(("IN", TS_IN), ("OUT", TS_OUT)))),
     )
-    EVENTS = ("init", "precommit")
+    EVENTS = ("init", "precommit", "presync")
 
     @classmethod
     def init(cls, model:Any, name:str, t:int) -> bool: # pylint: disable=unused-argument
@@ -94,20 +116,13 @@ class Transformer(PypowerClass):
             out.error(f"branch '{parent}' cannot accept more than one child component")
             return False
         branch["child_count"] += 1
-        set_double(model, parent, "ratio", get_double(model, name, "tap_ratio"))
-        set_double(model, parent, "angle", shift)
-        set_double(model, parent, "r", impedance.real)
-        set_double(model, parent, "x", impedance.imag)
-        set_double(model, parent, "b", get_double(model, name, "susceptance"))
-        set_double(model, parent, "rateA", get_double(model, name, "rated_power"))
-        set_int(model, parent, "status", BS_IN if get_int(model, name, "status") == TS_IN else BS_OUT)
+        _write(model, name, parent)
         return True
 
     @classmethod
     def precommit(cls, model:Any, name:str, t:int) -> int: # pylint: disable=unused-argument
-        """`transformer::precommit()`"""
-        parent = parent_of(model, name)
-        if parent is not None:
+        """`transformer::precommit()`: check the tap ratio"""
+        if parent_of(model, name) is not None:
             out = msg(model, name)
             ratio = get_double(model, name, "tap_ratio")
             if ratio <= 0:
@@ -115,6 +130,23 @@ class Transformer(PypowerClass):
                 return TS_INVALID
             if ratio < 0.8 or ratio > 1.2:
                 out.warning("tap ratio outside reasonable range of 0.8 to 1.2")
-            set_double(model, parent, "ratio", ratio)
-            set_int(model, parent, "status", BS_IN if get_int(model, name, "status") == TS_IN else BS_OUT)
         return TS_NEVER
+
+    @classmethod
+    def presync(cls, model:Any, name:str, t:int) -> int: # pylint: disable=unused-argument
+        """Write the branch's case data"""
+        parent = parent_of(model, name)
+        if parent is not None:
+            _write(model, name, parent)
+        return TS_NEVER
+
+def _write(model:Any, name:str, parent:str) -> None:
+    """Set the parent branch's case data"""
+    impedance = get_complex(model, name, "impedance")
+    set_double(model, parent, "ratio", get_double(model, name, "tap_ratio"))
+    set_double(model, parent, "angle", get_double(model, name, "phase_shift"))
+    set_double(model, parent, "r", impedance.real)
+    set_double(model, parent, "x", impedance.imag)
+    set_double(model, parent, "b", get_double(model, name, "susceptance"))
+    set_double(model, parent, "rateA", get_double(model, name, "rated_power"))
+    set_status(model, parent, get_int(model, name, "status") == TS_IN)

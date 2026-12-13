@@ -102,6 +102,22 @@ powerplants on buses (storage) and generators (derating, ramps, costs,
 emissions); powerline, transformer, relay, and shunt behavior and
 errors; geodata targets and file errors; saved case files.
 
+test_pypower_ancillary.py
+-------------------------
+
+The model objects of decisions 1.12 to 1.14: the events each model object
+handles and its pass configuration; capacitors (manual steps added to the
+bus's `Bs`, the reactive power at the solved voltage, position limits,
+voltage control with its dwell time and operations count, errors);
+condensers (the generator's case data, the reactive power and energy,
+`OFFLINE`, errors, PQ buses); switches (the branch's status combined with
+transformers, powerlines, and relays whatever the order of the objects,
+the current, the operations counted from a `tape` player, errors); DC
+lines solved with `toggle_dcline()` (fixed flow, losses, terminal
+voltages); the OPF dispatch of a DC line at the cost of its `dclinecost`
+(none, linear, piecewise linear) and the published costs; cost model
+checks at precommit; and `pypower.gencost.evaluate()`.
+
 test_pypower_controllers.py
 ---------------------------
 

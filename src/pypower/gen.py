@@ -53,7 +53,9 @@ expected to:
    OPF runs and powerplants are attached, the solution's `Pg` and `Qg` are
    the powerplants' setpoints (members `Ps` and `Qs`, not published);
 5. take the cost model of the first `gencost` object below it; a second
-   `gencost` with a different model is an error.
+   `gencost` with a different model is an error;
+6. accept one `condenser` below it, which then sets its case data, or
+   powerplants, not both (decision 1.12).
 
 Only generators whose `status` is `IN_SERVICE` are passed to PYPOWER.
 
@@ -128,10 +130,11 @@ class Gen(PypowerClass):
     @classmethod
     def state(cls, model:Any, name:str) -> dict[str,Any]:
         """State of a generator: `cost` (name of its gencost or `None`),
-        `plant_count`, the powerplant setpoints `Ps` and `Qs`, and `started`
-        (the first presync reset `Pg` and `Qg`)"""
+        `plant_count`, the powerplant setpoints `Ps` and `Qs`, `started`
+        (the first presync reset `Pg` and `Qg`), and `condenser` (name of
+        its condenser or `None`)"""
         return object_state(model, name, lambda: {"cost": None, "plant_count": 0, "Ps": 0.0, "Qs": 0.0,
-            "started": False})
+            "started": False, "condenser": None})
 
     @classmethod
     def init(cls, model:Any, name:str, t:int) -> bool|int: # pylint: disable=unused-argument

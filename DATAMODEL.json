@@ -1105,6 +1105,28 @@
           "flags": [],
           "default": "TO",
           "description": "Control point at which power flow is regulated"
+        },
+        "flow_from": {
+          "type": "complex",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0+0i",
+          "description": "solved flow into the line at its 'from' end (MVA)"
+        },
+        "flow_to": {
+          "type": "complex",
+          "unit": "MVA",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0+0i",
+          "description": "solved flow out of the line at its 'to' end (MVA)"
         }
       }
     },
@@ -1359,12 +1381,15 @@
       "python": "pypower.gencost.Gencost",
       "summary": "a PYPOWER generator cost model",
       "passconfig": [
+        "POSTTOPDOWN",
         "AUTOLOCK",
         "OBSERVER"
       ],
       "trl": 9,
       "events": {
-        "init": "python:pypower.init"
+        "init": "python:pypower.init",
+        "precommit": "python:pypower.precommit",
+        "postsync": "python:pypower.postsync"
       },
       "properties": {
         "model": {
@@ -1406,6 +1431,17 @@
           "flags": [],
           "default": "",
           "description": "cost model (comma-separate values)"
+        },
+        "cost": {
+          "type": "double",
+          "unit": "$/h",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "cost of the output in the last solution ($/h)"
         }
       }
     },
@@ -1565,6 +1601,7 @@
       "passconfig": [
         "PRETOPDOWN",
         "BOTTOMUP",
+        "POSTTOPDOWN",
         "AUTOLOCK",
         "OBSERVER"
       ],
@@ -1574,6 +1611,7 @@
         "precommit": "python:pypower.precommit",
         "presync": "python:pypower.presync",
         "sync": "python:pypower.sync",
+        "postsync": "python:pypower.postsync",
         "commit": "python:pypower.commit"
       },
       "properties": {
@@ -1972,15 +2010,13 @@
       "summary": "a line that sets a branch's impedance",
       "passconfig": [
         "PRETOPDOWN",
-        "BOTTOMUP",
         "AUTOLOCK",
         "OBSERVER"
       ],
       "trl": 9,
       "events": {
         "init": "python:pypower.init",
-        "presync": "python:pypower.presync",
-        "sync": "python:pypower.sync"
+        "presync": "python:pypower.presync"
       },
       "properties": {
         "length": {
@@ -2046,6 +2082,7 @@
       "python": "pypower.relay.Relay",
       "summary": "a controlled switch on a branch",
       "passconfig": [
+        "PRETOPDOWN",
         "BOTTOMUP",
         "AUTOLOCK",
         "OBSERVER"
@@ -2053,6 +2090,7 @@
       "trl": 9,
       "events": {
         "init": "python:pypower.init",
+        "presync": "python:pypower.presync",
         "sync": "python:pypower.sync"
       },
       "properties": {
@@ -2129,15 +2167,16 @@
       "python": "pypower.shunt.Shunt",
       "summary": "a voltage-controlled shunt on a bus",
       "passconfig": [
-        "BOTTOMUP",
+        "PRETOPDOWN",
+        "POSTTOPDOWN",
         "AUTOLOCK",
         "OBSERVER"
       ],
       "trl": 7,
       "events": {
         "init": "python:pypower.init",
-        "precommit": "python:pypower.precommit",
-        "sync": "python:pypower.sync"
+        "presync": "python:pypower.presync",
+        "postsync": "python:pypower.postsync"
       },
       "properties": {
         "control_mode": {
@@ -2404,13 +2443,15 @@
       "python": "pypower.transformer.Transformer",
       "summary": "a transformer that sets a branch's parameters",
       "passconfig": [
+        "PRETOPDOWN",
         "AUTOLOCK",
         "OBSERVER"
       ],
       "trl": 9,
       "events": {
         "init": "python:pypower.init",
-        "precommit": "python:pypower.precommit"
+        "precommit": "python:pypower.precommit",
+        "presync": "python:pypower.presync"
       },
       "properties": {
         "impedance": {
@@ -2606,6 +2647,345 @@
           "flags": [],
           "default": "0.0",
           "description": "Heat index (degF)"
+        }
+      }
+    },
+    "capacitor": {
+      "parent": null,
+      "python": "pypower.capacitor.Capacitor",
+      "summary": "a switched shunt capacitor bank on a bus",
+      "passconfig": [
+        "PRETOPDOWN",
+        "POSTTOPDOWN",
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 7,
+      "events": {
+        "init": "python:pypower.init",
+        "precommit": "python:pypower.precommit",
+        "presync": "python:pypower.presync",
+        "postsync": "python:pypower.postsync",
+        "commit": "python:pypower.commit"
+      },
+      "properties": {
+        "status": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "ONLINE": 1,
+            "OFFLINE": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "ONLINE",
+          "description": "capacitor status (OFFLINE or ONLINE)"
+        },
+        "control": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "VOLTAGE": 1,
+            "MANUAL": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "MANUAL",
+          "description": "step control (MANUAL or VOLTAGE)"
+        },
+        "steps": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "1",
+          "description": "number of steps"
+        },
+        "step_size": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": "0.0",
+          "description": "reactive power of one step at 1 pu (MVAr)"
+        },
+        "position": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "-1",
+          "description": "number of steps switched in (-1 is all)"
+        },
+        "voltage_low": {
+          "type": "double",
+          "unit": "pu",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.95 pu",
+          "description": "voltage below which a step is switched in (VOLTAGE control)"
+        },
+        "voltage_high": {
+          "type": "double",
+          "unit": "pu",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "1.05 pu",
+          "description": "voltage above which a step is switched out (VOLTAGE control)"
+        },
+        "dwell_time": {
+          "type": "double",
+          "unit": "s",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "300 s",
+          "description": "minimum time between steps (VOLTAGE control)"
+        },
+        "Q": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "reactive power injected at the solved voltage (MVAr)"
+        },
+        "operations": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0",
+          "description": "number of steps switched"
+        }
+      }
+    },
+    "condenser": {
+      "parent": null,
+      "python": "pypower.condenser.Condenser",
+      "summary": "a synchronous condenser on a generator",
+      "passconfig": [
+        "PRETOPDOWN",
+        "POSTTOPDOWN",
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 7,
+      "events": {
+        "init": "python:pypower.init",
+        "precommit": "python:pypower.precommit",
+        "presync": "python:pypower.presync",
+        "postsync": "python:pypower.postsync",
+        "commit": "python:pypower.commit"
+      },
+      "properties": {
+        "status": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "ONLINE": 1,
+            "OFFLINE": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "ONLINE",
+          "description": "condenser status (OFFLINE or ONLINE)"
+        },
+        "rated_power": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "REQUIRED"
+          ],
+          "default": "0.0",
+          "description": "maximum reactive power output (MVAr)"
+        },
+        "minimum_power": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "minimum reactive power output (MVAr; 0 is -rated_power)"
+        },
+        "voltage_setpoint": {
+          "type": "double",
+          "unit": "pu",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "1 pu",
+          "description": "voltage magnitude setpoint (per unit)"
+        },
+        "losses": {
+          "type": "double",
+          "unit": "MW",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0 MW",
+          "description": "real power consumed (MW)"
+        },
+        "Q": {
+          "type": "double",
+          "unit": "MVAr",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "reactive power output (MVAr)"
+        },
+        "reactive_energy": {
+          "type": "double",
+          "unit": "MVAr*h",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "reactive energy output, absolute value (MVArh)"
+        }
+      }
+    },
+    "dclinecost": {
+      "parent": null,
+      "python": "pypower.dclinecost.Dclinecost",
+      "summary": "a PYPOWER DC line cost model",
+      "passconfig": [
+        "POSTTOPDOWN",
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 7,
+      "events": {
+        "init": "python:pypower.init",
+        "precommit": "python:pypower.precommit",
+        "postsync": "python:pypower.postsync"
+      },
+      "properties": {
+        "model": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "POLYNOMIAL": 2,
+            "PIECEWISE": 1,
+            "UNKNOWN": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0",
+          "description": "cost model (1=piecewise linear, 2=polynomial)"
+        },
+        "startup": {
+          "type": "double",
+          "unit": "$",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "startup cost ($)"
+        },
+        "shutdown": {
+          "type": "double",
+          "unit": "$",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "0.0",
+          "description": "shutdown cost ($)"
+        },
+        "costs": {
+          "type": "char1024",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "",
+          "description": "cost model (comma-separated values)"
+        },
+        "cost": {
+          "type": "double",
+          "unit": "$/h",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0.0",
+          "description": "cost of the flow in the last solution ($/h)"
+        }
+      }
+    },
+    "switch": {
+      "parent": null,
+      "python": "pypower.switch.Switch",
+      "summary": "a manually operated switch on a branch",
+      "passconfig": [
+        "PRETOPDOWN",
+        "POSTTOPDOWN",
+        "AUTOLOCK",
+        "OBSERVER"
+      ],
+      "trl": 7,
+      "events": {
+        "init": "python:pypower.init",
+        "presync": "python:pypower.presync",
+        "postsync": "python:pypower.postsync",
+        "commit": "python:pypower.commit"
+      },
+      "properties": {
+        "status": {
+          "type": "enumeration",
+          "unit": null,
+          "keywords": {
+            "OPEN": 1,
+            "CLOSED": 0
+          },
+          "access": "PUBLIC",
+          "flags": [],
+          "default": "CLOSED",
+          "description": "switch status (OPEN or CLOSED)"
+        },
+        "current": {
+          "type": "complex",
+          "unit": "A",
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0+0i",
+          "description": "branch current while the switch is closed (A)"
+        },
+        "operations": {
+          "type": "int32",
+          "unit": null,
+          "keywords": {},
+          "access": "PUBLIC",
+          "flags": [
+            "OUTPUT"
+          ],
+          "default": "0",
+          "description": "number of status changes committed"
         }
       }
     }

@@ -27,13 +27,22 @@ to:
 2. with a nonzero `impedance`, refuse a `length` that is not positive, and
    compute its impedance `Z = impedance length`, admittance `Y = 1/Z`, and
    susceptance `b = susceptance length`;
-3. at each presync, when it has a parent and no impedance of its own (a
-   composition), reset its `Z`, `Y`, and `b` to 0;
-4. at each sync (children before parents): on a branch, copy `Z` to the
-   branch's `r` and `x` and `b` to `b`, and set the branch `IN`, or set
-   the branch `OUT` when it is `OUT`; on a powerline parent, when `IN`,
-   add its `Z` and `b` to a `SERIES` parent, or its `Y` and `b` to a
-   `PARALLEL` parent. The branch keeps its `rateA`.
+3. at each presync (the case data of its branch), when its parent is a
+   branch: compose the lines below it, a composition (a powerline without
+   impedance of its own) taking the sum of the `Z` and `b` of its `IN`
+   children (`SERIES`) or the sum of their `Y` and `b` (`PARALLEL`), with
+   `Y = 1/Z`; then, when `IN`, copy `Z` to the branch's `r` and `x` and
+   `b` to `b`; and set the branch's `status`, which is `IN` when the
+   powerline is `IN` and every relay and switch on the branch is closed.
+   The branch keeps its `rateA`. A powerline below another powerline
+   writes nothing itself.
+
+Events
+------
+
+| Event | Does |
+| ----- | ---- |
+| `presync` | composes the lines and writes the branch's case data |
 
 Caveats
 -------
@@ -49,6 +58,12 @@ Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
    nothing sets (so 0) to the branch's `rateA`, and composes it as the
    smaller (series) or the sum (parallel) of the lines' ratings
    (arras-energy/gridlabd#411).
+2. The lines are composed and the branch written in presync, by the
+   powerline whose parent is the branch, which walks the powerlines below
+   it; gridlabd composes them bottom-up in sync, each line adding to its
+   parent (decision 1.13). The values are the same.
+3. The branch's `status` also follows the relays and switches on the
+   branch (decision 1.13).
 
 References
 ----------
@@ -59,8 +74,8 @@ References
 from typing import Any
 
 from ._base import PypowerClass, prop, keywords, msg
-from ._common import TS_NEVER, object_state, isa, parent_of, get_double, get_complex, get_int, set_double, set_int
-from .branch import Branch, BS_IN, BS_OUT
+from ._common import TS_NEVER, object_state, isa, parent_of, get_double, get_complex, get_int, set_double
+from .branch import Branch, set_status
 
 PLS_OUT, PLS_IN = 0, 1
 PLC_NONE, PLC_SERIES, PLC_PARALLEL = 0, 1, 2
@@ -73,7 +88,7 @@ class Powerline(PypowerClass):
     """Behavior of class `powerline`"""
 
     NAME = "powerline"
-    PASSCONFIG = "PRETOPDOWN|BOTTOMUP|AUTOLOCK|OBSERVER"
+    PASSCONFIG = "PRETOPDOWN|AUTOLOCK|OBSERVER"
     PROPERTIES = (
         ("length[mile]", "double", prop("length (miles)", flags="REQUIRED")),
         ("impedance[Ohm/mile]", "complex", prop("line impedance (Ohm/mile)", flags="REQUIRED")),
@@ -82,13 +97,15 @@ class Powerline(PypowerClass):
         ("composition", "enumeration", prop("parent line composition (SERIES or PARALLEL)",
             keywords=keywords(("NONE", PLC_NONE), ("SERIES", PLC_SERIES), ("PARALLEL", PLC_PARALLEL)))),
     )
-    EVENTS = ("init", "presync", "sync")
+    EVENTS = ("init", "presync")
 
     @classmethod
     def state(cls, model:Any, name:str) -> dict[str,Any]:
         """State of a powerline: `parent_is_branch`, `Z`, `Y`, `b` (members
-        gridlabd does not publish)"""
-        return object_state(model, name, lambda: {"parent_is_branch": False, "Z": 0j, "Y": 0j, "b": 0.0})
+        gridlabd does not publish), and `children` (the powerlines below it,
+        in initialization order)"""
+        return object_state(model, name, lambda: {"parent_is_branch": False, "Z": 0j, "Y": 0j, "b": 0.0,
+            "children": []})
 
     @classmethod
     def init(cls, model:Any, name:str, t:int) -> bool: # pylint: disable=unused-argument
@@ -112,6 +129,7 @@ class Powerline(PypowerClass):
                 if get_int(model, parent, "composition") == PLC_NONE:
                     out.error(f"parent '{parent}' does not specify powerline composition")
                     return False
+                cls.state(model, parent)["children"].append(name)
             else:
                 out.error(f"parent '{parent}' is not a pypower branch or powerline")
                 return False
@@ -130,40 +148,41 @@ class Powerline(PypowerClass):
 
     @classmethod
     def presync(cls, model:Any, name:str, t:int) -> int: # pylint: disable=unused-argument
-        """`powerline::presync()`"""
-        if parent_of(model, name) is not None and get_complex(model, name, "impedance") == 0:
-            state = cls.state(model, name)
-            state["Z"] = state["Y"] = 0j
-            state["b"] = 0.0
+        """Compose the lines and write the branch's case data"""
+        parent = parent_of(model, name)
+        state = cls.state(model, name)
+        if parent is None or not state["parent_is_branch"]:
+            return TS_NEVER
+        _compose(model, name)
+        status = get_int(model, name, "status") == PLS_IN
+        if status:
+            set_double(model, parent, "r", state["Z"].real)
+            set_double(model, parent, "x", state["Z"].imag)
+            set_double(model, parent, "b", state["b"])
+        set_status(model, parent, status)
         return TS_NEVER
 
-    @classmethod
-    def sync(cls, model:Any, name:str, t:int) -> int: # pylint: disable=unused-argument
-        """`powerline::sync()`"""
-        parent = parent_of(model, name)
-        if parent is None:
-            return TS_NEVER
-        state = cls.state(model, name)
-        status = get_int(model, name, "status")
-        if state["parent_is_branch"]:
-            if status == PLS_IN:
-                set_double(model, parent, "r", state["Z"].real)
-                set_double(model, parent, "x", state["Z"].imag)
-                set_double(model, parent, "b", state["b"])
-                set_int(model, parent, "status", BS_IN)
-            else:
-                set_int(model, parent, "status", BS_OUT)
-        elif status == PLS_IN:
-            other = cls.state(model, parent)
-            composition = get_int(model, parent, "composition")
-            if composition == PLC_SERIES:
-                other["Z"] = other["Z"] + state["Z"]
-                other["Y"] = _inv(other["Z"])
-                other["b"] += state["b"]
-            elif composition == PLC_PARALLEL:
-                other["Y"] = other["Y"] + state["Y"]
-                other["Z"] = _inv(other["Y"])
-                other["b"] += state["b"]
-            else:
-                msg(model, name).exception(f"invalid powerline composition value '{get_int(model, name, 'composition')}' encountered")
-        return TS_NEVER
+def _compose(model:Any, name:str) -> None:
+    """Compute the `Z`, `Y`, and `b` of a composition from the `IN`
+    powerlines below it (a line with impedance keeps its own)"""
+    state = Powerline.state(model, name)
+    if get_complex(model, name, "impedance") != 0:
+        return
+    composition = get_int(model, name, "composition")
+    state["Z"] = state["Y"] = 0j
+    state["b"] = 0.0
+    for child in state["children"]:
+        if get_int(model, child, "status") != PLS_IN:
+            continue
+        _compose(model, child)
+        other = Powerline.state(model, child)
+        if composition == PLC_SERIES:
+            state["Z"] = state["Z"] + other["Z"]
+            state["Y"] = _inv(state["Z"])
+            state["b"] += other["b"]
+        elif composition == PLC_PARALLEL:
+            state["Y"] = state["Y"] + other["Y"]
+            state["Z"] = _inv(state["Y"])
+            state["b"] += other["b"]
+        else:
+            msg(model, child).exception(f"invalid powerline composition value '{composition}' encountered")

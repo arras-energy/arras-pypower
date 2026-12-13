@@ -240,7 +240,8 @@ def test_gen_out_of_service(helpers):
 # DC lines
 #
 def test_dcline(helpers):
-    """DC line losses are inferred or defaulted, the output follows the
+    """DC line losses are inferred (as a loss fraction, Differences from
+    gridlabd 4 of `pypower.dcline`) or defaulted, the output follows the
     control point and limits, and an `OUT` line carries nothing"""
     runner = helpers.run(helpers.THREE_BUS + """
         object dcline { name d1; from b1; to b3; Sfrom 10+1j MVA; Sto 9+1j MVA; Pmax 20 MW; Qminf -5; Qmaxf 5; }
@@ -249,7 +250,7 @@ def test_dcline(helpers):
         object dcline { name d4; from b1; to b3; Sfrom 1; Sto 1; loss1 0.1; status OUT; }
         """)
     assert runner.returncode == exitcodes.SUCCESS, runner.stderr
-    assert value(runner, "d1", "loss1") == pytest.approx(0.9)
+    assert value(runner, "d1", "loss1") == pytest.approx(0.1)
     assert value(runner, "d3", "loss1") == pytest.approx(0.05)
     assert runner.model.get_property("d4", "Sfrom") == "0.0+0.0j"
     assert any("is inconsistent with" in x for x in helpers.warnings(runner))

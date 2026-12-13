@@ -51,7 +51,11 @@ expected to:
    `Zbase = fromKV^2/baseMVA`;
 5. set `angmin` and `angmax` of 0 to -360 and +360 degrees;
 6. receive `current` (`(Vfrom-Vto)/(r+jx)` times `baseMVA`) and `loss`
-   from each solution.
+   from each solution;
+7. accept one powerline or transformer below it, which then sets its
+   impedance, and any number of relays and switches; its `status` is then
+   `IN` only while the powerline or transformer (if any) is `IN` and every
+   relay and switch is `CLOSED` (decision 1.13).
 
 Caveats
 -------
@@ -124,8 +128,8 @@ class Branch(PypowerClass):
     @classmethod
     def state(cls, model:Any, name:str) -> dict[str,Any]:
         """State of a branch: `child_count` (powerlines and transformers
-        attached)"""
-        return object_state(model, name, lambda: {"child_count": 0})
+        attached) and `switches` (relays and switches attached)"""
+        return object_state(model, name, lambda: {"child_count": 0, "switches": []})
 
     @classmethod
     def init(cls, model:Any, name:str, t:int) -> bool|int: # pylint: disable=unused-argument
@@ -229,6 +233,22 @@ class Branch(PypowerClass):
         if get_double(model, name, "angmax") == 0:
             set_double(model, name, "angmax", 360.0)
         return True
+
+def add_switch(model:Any, name:str, device:str) -> None:
+    """Attach a relay or switch to a branch"""
+    Branch.state(model, name)["switches"].append(device)
+
+def switches_closed(model:Any, name:str) -> bool:
+    """`True` when every relay and switch on a branch is closed (their
+    `status` 0, `CLOSED`)"""
+    return all(get_int(model, device, "status") == 0 for device in Branch.state(model, name)["switches"])
+
+def set_status(model:Any, name:str, component_in:bool=True) -> None:
+    """Set a branch's `status`: `IN` when its component (powerline or
+    transformer, if any) is `IN` and all its relays and switches are
+    closed, else `OUT`; every writer computes the same value, so the order
+    of the presyncs of the branch's children does not matter"""
+    set_int(model, name, "status", BS_IN if component_in and switches_closed(model, name) else BS_OUT)
 
 def _log(value:float) -> float:
     """C `log()`: `-inf` for 0 and `nan` for negative values"""
