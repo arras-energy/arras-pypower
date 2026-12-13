@@ -97,6 +97,22 @@
     </div>
     <div class="table-wrap"><table id="grid"></table></div>
   </section>
+  <section id="view-objects" class="view">
+    <div class="table-tools">
+      <div class="menu">
+        <button data-menu="objects-menu" id="objects-menu-btn" title="Choose the objects to list, by the case object they attach to">Objects ▾</button>
+        <div id="objects-menu" class="dropdown left cascade" role="menu"></div>
+      </div>
+      <button data-action="obj-add" id="obj-add">+ Add</button>
+      <button data-action="obj-edit" id="obj-edit" title="Edit the selected object (or double-click a row)">Edit</button>
+      <button data-action="obj-del" id="obj-del" class="danger">Delete selected</button>
+      <span class="btn-wrap" id="obj-auto-wrap"><button data-action="obj-auto" id="obj-auto">Auto</button></span>
+      <input id="obj-filter" type="search" placeholder="Filter objects…">
+      <span class="hint" id="obj-hint"></span>
+    </div>
+    <div id="obj-note" class="obj-note" hidden></div>
+    <div class="table-wrap"><table id="obj-grid"></table></div>
+  </section>
   <section id="view-series" class="view">
     <div class="table-tools">
       <label class="inline" title="The series shown; multistep OPF combines them all">Series <select id="series-pick" aria-label="Series shown"></select></label>
@@ -150,6 +166,7 @@
 <div id="toast" class="toast" hidden></div>
 <dialog id="ask-dialog" class="about ask-dialog"></dialog>
 <dialog id="panel-dialog" class="about panel-dialog" aria-labelledby="panel-title"></dialog>
+<dialog id="object-dialog" class="about panel-dialog object-dialog" aria-labelledby="object-title"></dialog>
 <dialog id="server-down" class="server-down" aria-labelledby="server-down-title"></dialog>
 <script src="/static/app.js"></script>
 </body>
