@@ -220,7 +220,7 @@ def test_glm_runs_with_flows(case,tmp_path,monkeypatch):
         if row[2] != 1:
             continue
         flow = complex(model.get_property(f"pp_dcline_{n+1}","flow_from").split()[0].replace("i","j"))
-        # within 1%: the module's control TO sets Sfrom = Sto/(1-loss1)+loss0 (dcline.py, as gridlabd),
+        # within 1%: until #33 the module's control TO set Sfrom = Sto/(1-loss1)+loss0 (as gridlabd),
         # PYPOWER's PF only when loss0 is 0; with the old order the line carried Qf (here 0 MW)
         assert flow.real == pytest.approx(row[3],rel=0.01),n
     Class.reset()
