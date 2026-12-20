@@ -259,7 +259,15 @@ Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
    not gridlabd's (decision 1.12); the model objects update the case data
    in the events of decision 1.13, and DC lines are solved with
    PYPOWER's `toggle_dcline()` (decision 1.14).
-6. See each class's module for the differences that remain.
+6. After a solve, a branch's `current` and `loss` (and
+   `pypower::total_loss`) use the voltages of the buses whose `bus_i`
+   are the branch's `fbus` and `tbus`, and the "not valid" warning names
+   a bus number that no bus has. gridlabd's `on_sync()` takes `fbus - 1`
+   and `tbus - 1` as positions in its bus list, which is right only when
+   the buses are numbered 1 to N in creation order: in other cases it
+   warns about buses that exist (printing the position) or uses the
+   voltages of other buses (#27).
+7. See each class's module for the differences that remain.
 
 References
 ----------
