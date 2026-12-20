@@ -475,13 +475,17 @@ def _receive_solution(state:ModuleState, result:dict, t0:int, do_opf:bool) -> in
 
     gl_verbose("reading branch data")
     total_loss = 0.0
+    # branch ends are bus numbers (bus_i), not positions in the bus list (difference 6, issue #27)
+    bus_index = {get_int(model, bus, "bus_i"): k for k, bus in enumerate(state.buses)}
     for n, obj in enumerate(state.branches):
-        fbus_id = get_int(model, obj, "fbus") - 1
-        tbus_id = get_int(model, obj, "tbus") - 1
-        if not 0 <= fbus_id < len(state.buses):
-            gl_warning(f"pypower::on_sync(): from bus {fbus_id} on branch {n} is not valid")
-        elif not 0 <= tbus_id < len(state.buses):
-            gl_warning(f"pypower::on_sync(): to bus {tbus_id} on branch {n} is not valid")
+        fbus = get_int(model, obj, "fbus")
+        tbus = get_int(model, obj, "tbus")
+        fbus_id = bus_index.get(fbus)
+        tbus_id = bus_index.get(tbus)
+        if fbus_id is None:
+            gl_warning(f"pypower::on_sync(): from bus {fbus} on branch {n} is not valid")
+        elif tbus_id is None:
+            gl_warning(f"pypower::on_sync(): to bus {tbus} on branch {n} is not valid")
         else:
             z = complex(get_double(model, obj, "r"), get_double(model, obj, "x"))
             dv = Bus.state(model, state.buses[fbus_id])["V"] - Bus.state(model, state.buses[tbus_id])["V"]

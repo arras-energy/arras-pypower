@@ -92,7 +92,8 @@ arras-energy/arras#108).
 test_pypower_classes.py
 -----------------------
 
-The three-bus network's solution, losses, and currents; models without
+The three-bus network's solution, losses, and currents, also with bus
+numbers other than 1 to N and buses created out of order (#27); models without
 branches; `maximum_timestep`; solver failures; the OPF with tight
 tolerances (the defaults are gridlabd's loose ones); verbose messages;
 and each class: bus base loads, weather files, and sensitivities; weather

@@ -1,6 +1,7 @@
 """The `pypower` classes: behavior and initialization errors"""
 
 import os
+import re
 
 import pytest
 
@@ -35,6 +36,32 @@ def test_three_bus(helpers):
     assert float(runner.model.globals.get("pypower::total_loss").split()[0]) == pytest.approx(losses, rel=1e-5)
     assert runner.model.globals.get("pypower::solver_status") == "SUCCESS"
     assert runner.model.globals.get("pypower::generation_shortfall") == "+0 MW"
+
+def test_branch_bus_numbers(helpers):
+    """Branch currents and losses use the buses whose `bus_i` are the
+    branch's `fbus` and `tbus`, whatever the bus numbers and the order the
+    buses are created in (difference 6, #27)"""
+    expected = helpers.run(helpers.THREE_BUS)
+    glm = """
+object bus { name b3; bus_i 3030; type PQ; baseKV 230 kV; Pd 40 MW; Qd 10 MVAr; }
+object bus { name b1; bus_i 1001; type REF; baseKV 230 kV; Vm 1.0 pu.kV;
+    object gen { name g1; Pmax 200 MW; Qmax 100 MVAr; Qmin -100 MVAr; Vg 1.0 pu.kV; }; }
+object bus { name b2; bus_i 2; type PQ; baseKV 230 kV; Pd 50 MW; Qd 20 MVAr; }
+object branch { name l12; from b1; to b2; r 0.01; x 0.1; b 0.02; rateA 100 MVA; }
+object branch { name l23; from b2; to b3; r 0.01; x 0.1; b 0.02; rateA 100 MVA; }
+object branch { name l13; from b1; to b3; r 0.01; x 0.1; b 0.02; rateA 100 MVA; }
+"""
+    runner = helpers.run(glm)
+    assert runner.returncode == exitcodes.SUCCESS, runner.stderr
+    assert not [x for x in helpers.warnings(runner) if "is not valid" in x]
+    assert [value(runner, "l23", p) for p in ("fbus", "tbus")] == [2, 3030]
+    for name in ("l12", "l23", "l13"):
+        assert value(runner, name, "loss") == pytest.approx(value(expected, name, "loss"), rel=1e-6)
+        polar = [[float(x) for x in re.match(r"^([-+]?[\d.e+-]+?)([-+][\d.e+-]+)d$", str(r.model.get_property(name, "current"))).groups()]
+            for r in (runner, expected)]
+        assert polar[0] == pytest.approx(polar[1], rel=1e-9)
+    total = [float(r.model.globals.get("pypower::total_loss").split()[0]) for r in (runner, expected)]
+    assert total[0] == pytest.approx(total[1], rel=1e-9)
 
 def test_no_branches(helpers):
     """Without branches the module does nothing"""
