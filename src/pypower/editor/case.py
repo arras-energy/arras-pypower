@@ -93,12 +93,13 @@ Caveats
     Reading the GLM file back rebuilds the rows from the bus areas, with
     default price reference buses.
 
-  - GLM `dcline` objects: `Sfrom` holds `Pf + j Pt` and `Sto` holds
-    `Qf + j Qt`. This is how GridLAB-D passes these properties to PYPOWER
-    (real and imaginary parts in PYPOWER column order, `module/pypower/
-    pypower.cpp`) and how `gridlabd convert -t pypower` writes them, so the
-    matrix GridLAB-D solves matches the case; it differs from the property
-    descriptions in `dcline.cpp` (MVA flow at each end). GridLAB-D replaces `loss1 = 0` with its default loss factor
+  - GLM `dcline` objects: `Sfrom` holds `PF + j QF` and `Sto` holds
+    `PT + j QT`, the MVA at each end, as the `pypower.dcline` class
+    documents and the `pypower` module solves them (PYPOWER column order,
+    dcline difference 2, #29). GridLAB-D's `pypower.cpp` passes them in
+    another order (`Sfrom = Pf + j Pt`, `Sto = Qf + j Qt`), which
+    `gridlabd convert -t pypower` and earlier versions of this editor
+    write; such files are read with their flows swapped. GridLAB-D replaces `loss1 = 0` with its default loss factor
     (`pypower::default_dcline_loss1`, 0.05) unless it can infer one from
     `Sfrom` and `Sto`.
 
@@ -986,8 +987,8 @@ def {name}():
                 out.write(f'object pypower.dcline\n{{\n    name "pp_dcline_{n+1}";\n'
                     f'    from "pp_bus_{row[0]}";\n    to "pp_bus_{row[1]}";\n'
                     f'    status {DCLINE_STATUS.get(row[2],row[2])};\n'
-                    f'    Sfrom {_glm_complex(row[3],row[4])} MVA;\n'
-                    f'    Sto {_glm_complex(row[5],row[6])} MVA;\n')
+                    f'    Sfrom {_glm_complex(row[3],row[5])} MVA;\n'
+                    f'    Sto {_glm_complex(row[4],row[6])} MVA;\n')
                 for name,col,val in zip(DCLINE_GLM,COLUMNS["dcline"][7:],row[7:]):
                     out.write(f"    {name} {_glm_value('dcline',col,val)};\n")
                 out.write("}\n")
@@ -3414,7 +3415,7 @@ def _parse_glm(text):
         data["branch"].append(row)
     # costs, ordered by parent generator
     data["gencost"] = _glm_costs(objects["gencost"],names["gen"])
-    # DC lines (Sfrom = Pf + j Pt and Sto = Qf + j Qt, as GridLAB-D passes them to PYPOWER)
+    # DC lines (Sfrom = PF + j QF and Sto = PT + j QT, as the module solves them, #29)
     spec = COLUMNS["dcline"]
     for n,props in enumerate(objects["dcline"]):
         try:
@@ -3429,8 +3430,9 @@ def _parse_glm(text):
                     row[j] = _glm_number(props[num],"int")
                 else:
                     raise CaseError(f"'{ref}' is missing")
-            row += list(_glm_complex_value(props.get("Sfrom","0")))
-            row += list(_glm_complex_value(props.get("Sto","0")))
+            pf,qf = _glm_complex_value(props.get("Sfrom","0"))
+            pt,qt = _glm_complex_value(props.get("Sto","0"))
+            row += [pf,pt,qf,qt]
             row += [_glm_number(props[name]) if name in props else col["default"]
                 for name,col in zip(DCLINE_GLM,spec[7:])]
         except CaseError as err:

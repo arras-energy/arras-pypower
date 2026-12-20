@@ -107,8 +107,8 @@ object pypower.dcline
     from pp_bus_1;
     to pp_bus_3;
     status 1;
-    Sfrom 10+9.8j MVA;  // Pf + j Pt, as written by gridlabd convert
-    Sto 0+0j MVA;
+    Sfrom 10+0j MVA;  // PF + j QF (#29; gridlabd convert writes Pf + j Pt)
+    Sto 9.8+0j MVA;   // PT + j QT
     Vfrom 1.02 pu.V;
     Vto 1 pu.V;
     Pmin 0 MW;

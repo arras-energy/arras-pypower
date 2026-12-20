@@ -38,7 +38,7 @@ def test_round_trip_glm(case):
     text = case.dumps("glm")
     assert text.count("object pypower.dcline\n") == 4
     assert 'from "pp_bus_30";' in text and "status OUT;" in text
-    assert "Sfrom 10+8.9j MVA;" in text # Pf + j Pt, as GridLAB-D passes it to PYPOWER
+    assert "Sfrom 10+0j MVA;" in text and "Sto 8.9+0j MVA;" in text # PF + j QF, PT + j QT (#29)
     assert "dclinecost row(s) not written" not in text
     assert text.count("object pypower.dclinecost") == 4
     assert "class dclinecost" not in text and 'parent "pp_dcline_4";' in text
@@ -55,7 +55,8 @@ def test_round_trip_glm(case):
     assert again.tables["dclinecost"] == case.tables["dclinecost"]
 
 def test_glm_py2glm_style():
-    """GLM written by `gridlabd convert -t pypower`: numeric status, unquoted names, outputs"""
+    """GLM written by `gridlabd convert -t pypower`: numeric status, unquoted names, outputs
+    (its DC line flows, in gridlabd's column order, are read as PF + j QF and PT + j QT, #29)"""
     text = """module pypower { version 2; baseMVA 100; }
 object pypower.bus { name pp_bus_1; bus_i 1; type REF; }
 object pypower.bus { name pp_bus_2; bus_i 2; type PV; }
@@ -76,7 +77,7 @@ object pypower.dcline { from pp_bus_2; to pp_bus_1; status OUT; Sfrom 10+0d MVA;
 """
     case = Case.load("x.glm",text)
     assert case.tables["dcline"] == [
-        [1,2,1,10.0,9.5,-1.5,-2.0,1.01,1.0,0.0,20.0,0.0,0.0,0.0,0.0,0.0,0.05],
+        [1,2,1,10.0,-1.5,9.5,-2.0,1.01,1.0,0.0,20.0,0.0,0.0,0.0,0.0,0.0,0.05],
         [2,1,0,10.0,0.0,0.0,0.0,1.0,1.0,0.0,100.0,0.0,0.0,0.0,0.0,0.0,0.0],
     ]
     assert case.notes == []
@@ -199,3 +200,28 @@ def test_dclinecost_model_change(case):
     assert case.tables["dclinecost"][3][3] == 1
     assert case.set_value("dclinecost",3,"costs","0,0,10,73")
     assert case.tables["dclinecost"][3][3] == 2
+
+def test_glm_runs_with_flows(case,tmp_path,monkeypatch):
+    """A GLM saved by the editor runs in the module with each DC line's
+    flow: `Sto` is the 'to' end, so `control TO` keeps `Sfrom` (#29)"""
+    from arras.model import Model # pylint: disable=import-outside-toplevel
+    from arras.module import Module # pylint: disable=import-outside-toplevel
+    from arras.oclass import Class # pylint: disable=import-outside-toplevel
+    from arras.runner import Runner # pylint: disable=import-outside-toplevel
+    Class.reset()
+    Module.reset()
+    monkeypatch.chdir(tmp_path)
+    (tmp_path/"dc.glm").write_text(case.dumps("glm"),encoding="utf-8")
+    model = Model(str(tmp_path/"dc.glm"))
+    model.globals.set("pypower::stop_on_failure","TRUE")
+    runner = Runner(model=model)
+    assert runner.returncode == 0,runner.stderr
+    for n,row in enumerate(case.tables["dcline"]):
+        if row[2] != 1:
+            continue
+        flow = complex(model.get_property(f"pp_dcline_{n+1}","flow_from").split()[0].replace("i","j"))
+        # within 1%: the module's control TO sets Sfrom = Sto/(1-loss1)+loss0 (dcline.py, as gridlabd),
+        # PYPOWER's PF only when loss0 is 0; with the old order the line carried Qf (here 0 MW)
+        assert flow.real == pytest.approx(row[3],rel=0.01),n
+    Class.reset()
+    Module.reset()
