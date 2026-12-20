@@ -282,6 +282,24 @@ def test_dcline(helpers):
     assert runner.model.get_property("d4", "Sfrom") == "0.0+0.0j"
     assert any("is inconsistent with" in x for x in helpers.warnings(runner))
 
+def test_dcline_loss0(helpers):
+    """With a constant loss, the line output keeps PYPOWER's loss model
+    `Sto = Sfrom (1-loss1) - loss0` at both control points: `Sfrom` is
+    `(Sto + loss0)/(1-loss1)` (difference 5 of `pypower.dcline`, #33)"""
+    runner = helpers.run(helpers.THREE_BUS + """
+        object dcline { name to; from b1; to b3; Sfrom 10 MVA; Sto 8.9 MVA; loss0 1 MW; loss1 0.01; Pmax 20 MW; }
+        object dcline { name from; from b1; to b3; Sfrom 10 MVA; Sto 8.9 MVA; loss0 1 MW; loss1 0.01; Pmax 20 MW; control FROM; }
+        object dcline { name limited; from b1; to b3; Sfrom 30 MVA; Sto 28.7 MVA; loss0 1 MW; loss1 0.01; Pmax 20 MW; control FROM; }
+        """)
+    assert runner.returncode == exitcodes.SUCCESS, runner.stderr
+    for name in ("to", "from"):
+        assert complex(runner.model.get_property(name, "Sfrom").replace("i", "j")).real == pytest.approx(10.0), name
+        assert complex(runner.model.get_property(name, "Sto").replace("i", "j")).real == pytest.approx(8.9), name
+    # control FROM limits Sto to Pmax, then Sfrom = (20 + 1)/0.99
+    assert complex(runner.model.get_property("limited", "Sto").replace("i", "j")).real == pytest.approx(20.0)
+    assert complex(runner.model.get_property("limited", "Sfrom").replace("i", "j")).real == pytest.approx(21/0.99)
+    assert not [x for x in helpers.warnings(runner) if "is inconsistent with" in x]
+
 def test_dcline_errors(helpers):
     """DC line initialization errors"""
     init_error(helpers, "object bus { name b1; baseKV 1 kV; } object dcline { to b1; }", "from bus not specified")
