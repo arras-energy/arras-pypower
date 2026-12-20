@@ -78,16 +78,22 @@ def test_maximum_timestep(helpers):
 
 def test_solver_failure_stops(helpers):
     """A solver failure stops the run when `stop_on_failure` is true;
-    otherwise the solver returns its unconverged solution, which is used,
-    as in gridlabd"""
+    otherwise the run goes on with a warning, `solver_status` FAILED, and
+    the objects' values kept: the unconverged solution is not received
+    and does not repeat the time step (difference 7, #31)"""
     glm = helpers.THREE_BUS + "module pypower { maximum_iterations 1; solution_tolerance 1e-30; stop_on_failure %s; }"
     runner = helpers.run(glm % "TRUE")
     assert runner.returncode == exitcodes.RUNERR
     assert "pypower solver failed (see 'pypower_failed.txt'" in helpers.errors(runner)[0]
     assert runner.model.globals.get("pypower::solver_status") == "FAILED"
-    runner = helpers.run(glm % "FALSE")
-    assert runner.returncode == exitcodes.SUCCESS
+    runner = helpers.run(glm % "FALSE", stop="2020-01-01 03:00:00")
+    assert runner.returncode == exitcodes.SUCCESS, runner.stderr
     assert os.path.exists("pypower_failed.txt")
+    assert runner.model.globals.get("pypower::solver_status") == "FAILED"
+    assert value(runner, "b2", "Vm") == pytest.approx(1.0)  # the initial value, not the unconverged one
+    warnings = [x for x in helpers.warnings(runner) if "pypower solver failed" in x]
+    assert warnings and "the unconverged solution is not used" in warnings[0]
+    assert len(warnings) == 1  # one solve: no resolve was asked for
 
 def test_opf(helpers):
     """With `enable_opf` and gencost objects the OPF runs (with tight

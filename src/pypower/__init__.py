@@ -173,7 +173,9 @@ During a run, the module is expected to:
    `pypower::generation_shortfall`; when a value changed, ask to run again
    at once, else at the controller's time or `maximum_timestep` later;
 5. on solver failure, set `solver_status` to `FAILED` and stop the run
-   with an error when `stop_on_failure` is true, else warn and go on;
+   with an error when `stop_on_failure` is true, else warn and go on
+   without receiving the unconverged solution or asking to run again (the
+   objects keep their values, and the next solve starts from them);
 6. at each commit, call the controllers' `on_commit(data)`, if any; a
    result at or before the clock stops the run;
 7. at the end, call the controllers' `on_term()`, if any.
@@ -267,7 +269,16 @@ Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
    the buses are numbered 1 to N in creation order: in other cases it
    warns about buses that exist (printing the position) or uses the
    voltages of other buses (#27).
-7. See each class's module for the differences that remain.
+7. When the solver does not converge and `stop_on_failure` is false, the
+   unconverged solution is not received and no resolve is asked for:
+   `solver_status` is `FAILED`, a warning names the failure diagnostics,
+   and the run goes on to the next event. gridlabd receives the
+   unconverged solution as if it had converged (`solver_status`
+   `SUCCESS`), and when its values changed asks to solve again at once,
+   from that solution, so a diverging case repeats the time step until
+   the iteration limit ends the run with "convergence iteration limit
+   reached" (#31).
+8. See each class's module for the differences that remain.
 
 References
 ----------

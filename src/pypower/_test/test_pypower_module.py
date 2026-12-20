@@ -173,7 +173,9 @@ def test_solver_failure(tmp_path, capsys):
     assert solver_module.solver(case) is False
     assert (tmp_path / "f_failed.txt").read_text().startswith("*** SOLVER FAILURE DIAGNOSTICS ***")
     case = three_bus(maximum_iterations_nr=1, solution_tolerance=1e-30, modelname=name, stop_on_failure=False)
-    assert isinstance(solver_module.solver(case), dict)
+    result = solver_module.solver(case)
+    assert isinstance(result, dict) and result["success"] is False  # #31
+    assert solver_module.solver(three_bus(modelname=name))["success"] is True
     case = three_bus(modelname=name)
     case["bus"][0][1] = 1
     assert solver_module.solver(case) is False
