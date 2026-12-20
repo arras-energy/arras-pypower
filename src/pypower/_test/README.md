@@ -98,7 +98,7 @@ branches; `maximum_timestep`; solver failures; the OPF with tight
 tolerances (the defaults are gridlabd's loose ones); verbose messages;
 and each class: bus base loads, weather files, and sensitivities; weather
 objects; branch errors and autosizing; generator and cost model errors;
-DC line losses, control points, and status; load status and voltages;
+DC line losses, control points (with a constant loss, #33), and status; load status and voltages;
 powerplants on buses (storage) and generators (derating, ramps, costs,
 emissions); powerline, transformer, relay, and shunt behavior and
 errors; geodata targets and file errors; saved case files.

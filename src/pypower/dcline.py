@@ -46,11 +46,13 @@ expected to:
    line output when the given `loss1` differs from it by more than 1e-6;
    when `loss1` is 0 and cannot be inferred, warn and use the default
    loss globals; otherwise fix the line output;
-3. fix the line output at each precommit (its inputs): an `OUT` line
-   carries nothing; with `control TO`, `Sfrom = Sto/(1-loss1) + loss0`
-   limited to `Pmin..Pmax` (real) and `Qminf..Qmaxf` (imaginary), then
-   `Sto = Sfrom (1-loss1) - loss0`; with `control FROM`, the same from the
-   other end;
+3. fix the line output at each precommit (its inputs) by PYPOWER's loss
+   model, `Sto = Sfrom (1-loss1) - loss0`: an `OUT` line carries nothing;
+   with `control TO`, `Sfrom = (Sto + loss0)/(1-loss1)` limited to
+   `Pmin..Pmax` (real) and `Qminf..Qmaxf` (imaginary), then
+   `Sto = Sfrom (1-loss1) - loss0`; with `control FROM`,
+   `Sto = Sfrom (1-loss1) - loss0` limited the same way, then
+   `Sfrom = (Sto + loss0)/(1-loss1)`;
 4. receive `flow_from` and `flow_to` from each solution (`PF+jQF` and
    `PT+jQT` of PYPOWER's DC line results), and the multipliers from each
    OPF solution.
@@ -98,6 +100,15 @@ Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
    `Sto` and no `loss1` loses most of its flow, and a PYPOWER case's
    consistent `loss1` is reported as inconsistent and its output changed.
    This was harmless while DC lines did not change the solution (2).
+5. The line output works back from the 'to' end with
+   `Sfrom = (Sto + loss0)/(1-loss1)`, the inverse of the loss model
+   `Sto = Sfrom (1-loss1) - loss0` (Description 3): with `control TO`
+   for `Sfrom`, and with `control FROM` for `Sfrom` after `Sto` is
+   limited. gridlabd's `update_from()` and `update_to()` use
+   `Sfrom = Sto/(1-loss1) + loss0`, which differs by
+   `loss0 loss1/(1-loss1)` when `loss0` is not 0, so a line with a
+   constant loss carries a flow other than the case's (PYPOWER's
+   `t_case9_dcline` line 1: 9.99 MW for 10 MW; #33).
 
 References
 ----------
@@ -224,12 +235,13 @@ def update(model:Any, name:str) -> None:
         return complex(min(max(pmin, value.real), pmax), min(max(qmin, value.imag), qmax))
     if get_int(model, name, "control") == CP_TO:
         form = notation(model, name, "Sto")
-        sfrom = limit(_div(get_complex(model, name, "Sto"), 1-loss1) + loss0)
+        # the inverse of Sto = Sfrom (1-loss1) - loss0 (difference 5, #33)
+        sfrom = limit(_div(get_complex(model, name, "Sto") + loss0, 1-loss1))
         sto = sfrom*(1-loss1) - loss0
     else:
         form = notation(model, name, "Sfrom")
         sto = limit(get_complex(model, name, "Sfrom")*(1-loss1) - loss0)
-        sfrom = _div(sto, 1-loss1) + loss0
+        sfrom = _div(sto + loss0, 1-loss1)
     set_complex(model, name, "Sfrom", sfrom, form)
     set_complex(model, name, "Sto", sto, form)
 
