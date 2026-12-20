@@ -543,7 +543,7 @@ def _set_status(model:Any, value:int) -> None:
 
 def update_solution(state:ModuleState, t0:int) -> int:
     """gridlabd `update_solution()`"""
-    # pylint: disable=too-many-return-statements,too-many-branches
+    # pylint: disable=too-many-return-statements,too-many-branches,too-many-statements
     from .solver import solver # pylint: disable=import-outside-toplevel
     model = state.model
     gl_verbose(f"pypower::update_solution(t0='{model.globals.timestamp_to_string(t0)}')")
@@ -577,6 +577,18 @@ def update_solution(state:ModuleState, t0:int) -> int:
                 gl_error("pypower solver returned invalid result type (not a dict)")
                 _set_status(model, SS_FAILED)
                 return TS_INVALID
+            if result.get("success") is False:
+                # not converged and stop_on_failure is false: the unconverged
+                # solution is not received, and no resolve is asked for, so a
+                # diverging solution does not repeat the time step until the
+                # iteration limit (difference 7, #31)
+                _set_status(model, SS_FAILED)
+                state.result = None
+                name = os.path.basename(state.data.get("modelname", "pypower"))
+                gl_warning(f"pypower solver failed (see '{name}_failed.txt' for solver failure diagnostics); "
+                    "the unconverged solution is not used (pypower::stop_on_failure is FALSE)")
+                maximum_timestep = float(g(model, "maximum_timestep") or 0.0)
+                return min(t1, int(t0 + maximum_timestep) if maximum_timestep > 0 else TS_NEVER)
             _set_status(model, SS_SUCCESS)
             changes = _receive_solution(state, result, t0, do_opf)
             if changes is None:

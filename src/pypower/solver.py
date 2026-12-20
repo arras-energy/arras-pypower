@@ -25,7 +25,10 @@ Arguments
 Returns
 -------
 - `dict`: `pf_case` with `bus`, `branch`, `dcline` (when given), and the
-  rows of the in-service generators of `gen` replaced by the solution
+  rows of the in-service generators of `gen` replaced by the solution,
+  and `success`, `False` when the solver did not converge (and
+  `stop_on_failure` is false: the rows are then the unconverged
+  solution), else `True`
 - `False`: the solver failed and `stop_on_failure` is true, or an
   exception was caught (its message is written to `stderr` as
   `EXCEPTION [FILE@LINE]: TYPE - MESSAGE`)
@@ -517,6 +520,7 @@ def _solve(pf_case:dict) -> dict|bool|None:
             if opts["stop_on_failure"]:
                 return False
 
+        pf_case['success'] = bool(success)
         for name in ['bus', 'branch']:
             pf_case[name] = results[name].tolist()
         if 'dcline' in results and 'dcline' in pf_case:
