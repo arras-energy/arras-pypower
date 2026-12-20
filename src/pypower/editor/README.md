@@ -134,6 +134,13 @@ Changes made to the ppedit files, and only these:
     decision 1.12), no longer as a runtime class `dclinecost`, which is
     still read. A case named after a Python keyword (a file `in.glm`) is
     written to `.py` as `case()`.
+13. GLM DC lines (#29): `pypower.dcline` objects are written and read
+    with `Sfrom = PF + j QF` and `Sto = PT + j QT`, the MVA at each end,
+    as the module solves them. ppedit wrote GridLAB-D's column order
+    (`Sfrom = Pf + j Pt`, `Sto = Qf + j Qt`), with which a saved line's
+    `Sto` was usually 0 and the module's default `control TO` made the
+    line carry nothing; files in that order are read with their flows
+    swapped.
 
 Kept as in ppedit: the API, the `X-PPEdit` request header, the session
 cookie name, the tests (with their names and the branding changes), and
