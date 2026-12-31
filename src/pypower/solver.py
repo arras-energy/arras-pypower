@@ -20,7 +20,9 @@ Arguments
   `bus`, `branch`, `gen` (lists of rows), optionally `gencost` (rows of
   `[model, startup, shutdown, "c1,c2,..."]`), `dcline`, and `dclinecost`
   (rows as `gencost`'s, one per DC line), and the options
-  in `OPTIONS`; keys named as PYPOWER options (`ppoption()`) override them
+  in `OPTIONS` (`qsts_solvers` is 1 for the power flow, 2 for the OPF, 3
+  for the OPF and then the power flow, and 0 for the OPF when `gencost` is
+  given, else the power flow); keys named as PYPOWER options (`ppoption()`) override them
 
 Returns
 -------
@@ -54,9 +56,13 @@ Given `pf_case`, `solver()` is expected to:
 4. when DC lines are given, enable PYPOWER's `toggle_dcline()` extension
    (decision 1.14), which models each in-service line as two generators;
 5. raise (and so return `False`) when no bus is of type REF or PV, when
-   `gencost` is given empty, or when a piecewise linear cost is not two or
+   the OPF is to run without `gencost` rows, or when a piecewise linear cost is not two or
    more `x,y` points;
-6. run `runopf()` when `gencost` is given, else `runpf()`;
+6. run `runopf()`, `runpf()`, or both, as `qsts_solvers` selects. When both
+   run, the OPF is first, and the power flow starts from its generator
+   dispatch and voltage setpoints, DC line flows, and bus voltages; the
+   solution is the power flow's, with the OPF's multipliers. The power
+   flow does not run when the OPF fails;
 7. when `save_case` is true, write the case data before the solution
    (`MODELNAME_casedata.FORMAT`) and the solution
    (`MODELNAME_results.FORMAT` and `MODELNAME_results_solver.json`), where
@@ -165,7 +171,10 @@ from pypower8.runpf import runpf
 from pypower8.runopf import runopf
 from pypower8.toggle_dcline import toggle_dcline
 
+from ._common import SOLVER_PF, SOLVER_OPF
+
 OPTIONS: dict[str,Any] = {
+    "qsts_solvers": 0,
     "save_case": False,
     "debug": False,
     "verbose": False,
@@ -443,6 +452,24 @@ def _ppoption(opts:dict[str,Any], pf_case:dict) -> dict:
             options[key] = pf_case[key]
     return options
 
+def _pf_after_opf(casedata:dict, opf:dict, options:dict) -> tuple[dict,Any]:
+    """Run the power flow from the OPF results `opf` of `casedata`: the
+    generator dispatch and voltage setpoints, the DC line flows and terminal
+    voltages, and the bus voltages (as the initial values). Returns the
+    power flow results, with the OPF's multiplier columns, and `success`"""
+    pfcase = {key: value for key, value in casedata.items() if key not in ("gencost", "dclinecost")}
+    # solution columns: bus Vm, Va; gen Pg, Qg, Vg; dcline Pf, Pt, Qf, Qt, Vf, Vt
+    for name, columns in (("bus", [7, 8]), ("gen", [1, 2, 5]), ("dcline", [3, 4, 5, 6, 7, 8])):
+        if len(casedata.get(name, [])) > 0:
+            pfcase[name] = array(casedata[name], dtype=float)
+            pfcase[name][:, columns] = opf[name][:, columns]
+    results, success = runpf(pfcase, options)
+    # multiplier columns start at these; the power flow does not compute them
+    for name, start in (("bus", 13), ("gen", 21), ("branch", 17), ("dcline", 17)):
+        if name in results and name in opf:
+            results[name] = np.c_[results[name][:, :start], opf[name][:, start:]]
+    return results, success
+
 def solver(pf_case:dict) -> dict|bool|None:
     """Run the PYPOWER solver on case data (see the module documentation)"""
     with _capture():
@@ -500,12 +527,14 @@ def _solve(pf_case:dict) -> dict|bool|None:
         if len([x[0] for x in casedata['bus'] if x[1] in [2, 3]]) == 0:
             raise PypowerError("no REF or PV bus found")
 
-        if 'gencost' in casedata:
-            if len(casedata['gencost']) > 0:
-                results = runopf(casedata, options)
-                success = results['success']
-            else:
+        solvers = opts["qsts_solvers"] or (SOLVER_OPF if 'gencost' in casedata else SOLVER_PF)
+        if solvers & SOLVER_OPF:
+            if len(casedata.get('gencost', [])) == 0:
                 raise PypowerError("cannot solve OPF without gencost data")
+            results = runopf(casedata, options)
+            success = results['success']
+            if success and solvers & SOLVER_PF:
+                results, success = _pf_after_opf(casedata, results, options)
         else:
             results, success = runpf(casedata, options)
 

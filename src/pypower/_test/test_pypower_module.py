@@ -71,7 +71,7 @@ def test_load():
     assert m.globals.get("pypower::version") == "2"
     assert m.globals.get("pypower::solver_method") == "NR"
     assert m.globals.get("pypower::baseMVA") == "+100 MVA"
-    assert m.globals.get("pypower::enable_opf") == "FALSE"
+    assert m.globals.get("pypower::qsts_solvers") == "PF"
     assert m.globals.get("pypower::save_format") == "CSV"
     assert m.globals.get("pypower::solver_status") == "INIT"
     assert m.globals.get("pypower::default_reactive_power_fraction") == "+0.2 pu"
@@ -312,3 +312,72 @@ def test_solver_piecewise_cost_error(capsys):
     exception (the solver returns `False`)"""
     assert solver_module.solver(_two_generators([[1, 0, 0, "0,0,100"], [2, 0, 0, "1,0"]])) is False
     assert "is not two or more x,y points" in capsys.readouterr().err
+
+def _dcline_case(**options) -> dict:
+    """`_two_generators()` with a free DC line between buses 1 and 3"""
+    case = _two_generators([[2, 0, 0, "0.02,10,0"], [2, 0, 0, "0.01,12,0"]])
+    case["dcline"] = [[1, 3, 1, 5, 5, 0, 0, 1, 1, 0, 20, -10, 10, -10, 10, 0.1, 0.02] + [0]*6]
+    case["dclinecost"] = [[2, 0, 0, "0,0"]]
+    case.update(options)
+    return case
+
+def test_qsts_solvers(monkeypatch):
+    """`qsts_solvers` selects the solvers and their order, whether or not
+    cost data is given; the power flow starts from the OPF's dispatch,
+    voltages, and DC line flows (decision 1.16)"""
+    calls = []
+    def spy(name):
+        function = getattr(solver_module, name)
+        def call(case, options):
+            result = function(case, options)
+            calls.append((name, {k: np.array(case[k]) for k in ("bus", "gen", "dcline")},
+                result if name == "runopf" else result[0]))
+            return result
+        return call
+    for name in ("runpf", "runopf"):
+        monkeypatch.setattr(solver_module, name, spy(name))
+    for solvers, expected in ((0, ["runopf"]), (1, ["runpf"]), (2, ["runopf"]), (3, ["runopf", "runpf"])):
+        calls.clear()
+        result = solver_module.solver(_dcline_case(qsts_solvers=solvers))
+        assert result["success"]
+        assert [name for name, *_ in calls] == expected
+    (_, _, opf), (_, case, _) = calls
+    assert case["bus"][:, 7:9] == pytest.approx(opf["bus"][:, 7:9])
+    assert case["gen"][:, [1, 2, 5]] == pytest.approx(opf["gen"][:, [1, 2, 5]])
+    assert case["dcline"][:, 3:9] == pytest.approx(opf["dcline"][:, 3:9])
+    # a converged OPF is a power flow solution, so the power flow keeps it, and the OPF's multipliers
+    assert np.array(result["bus"])[:, 7:9] == pytest.approx(opf["bus"][:, 7:9], abs=1e-4)
+    assert np.array(result["gen"])[:, 1] == pytest.approx(opf["gen"][:, 1], abs=1e-3)
+    for name, start, end in (("bus", 13, 17), ("gen", 21, 25), ("branch", 17, 21), ("dcline", 17, 23)):
+        table = np.array(result[name])
+        assert table.shape[1] == end
+        assert table[:, start:] == pytest.approx(opf[name][:, start:])
+    assert result["bus"][1][13] > 10 # lam_P
+
+def test_qsts_solvers_loose():
+    """With the module's default (gridlabd's) OPF tolerances the OPF result
+    does not balance; the power flow keeps the dispatch of the generators
+    that are not on the reference bus, and balances the network"""
+    loose = {"maximum_iterations_opf": 10, "opf_feasibility_tolerance": 1.3, "opf_gradient_tolerance": 3.0,
+        "opf_condition_tolerance": 1000.0, "opf_cost_tolerance": 0.01}
+    load = 90
+    opf = solver_module.solver(_dcline_case(qsts_solvers=2, **loose))
+    both = solver_module.solver(_dcline_case(qsts_solvers=3, **loose))
+    assert sum(row[1] for row in opf["gen"]) > load + 10
+    assert both["gen"][1][1] == pytest.approx(opf["gen"][1][1])
+    assert load < sum(row[1] for row in both["gen"]) < load + 2
+
+def test_qsts_solvers_failure(monkeypatch, tmp_path):
+    """The power flow does not run when the OPF fails"""
+    def runpf(*_):
+        raise AssertionError("the power flow ran")
+    monkeypatch.setattr(solver_module, "runpf", runpf)
+    result = solver_module.solver(_dcline_case(qsts_solvers=3, maximum_iterations_opf=1,
+        stop_on_failure=False, modelname=str(tmp_path / "f")))
+    assert result["success"] is False
+    assert (tmp_path / "f_failed.txt").exists()
+
+def test_qsts_solvers_no_gencost(capsys, tmp_path):
+    """The OPF without cost data is an exception"""
+    assert solver_module.solver(three_bus(qsts_solvers=2, modelname=str(tmp_path / "n"))) is False
+    assert "cannot solve OPF without gencost data" in capsys.readouterr().err

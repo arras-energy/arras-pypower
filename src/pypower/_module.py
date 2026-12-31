@@ -13,7 +13,7 @@ from typing import Any, Callable
 
 from ._common import (MODULE, TS_NEVER, TS_INVALID, runner, gl_error, gl_warning, gl_verbose,
     gl_debug, python_error, global_value, set_global, objects_of, get_double, get_int, get_complex,
-    get_text, set_double, set_complex, isa)
+    get_text, set_double, set_complex, isa, SOLVER_PF, SOLVER_OPF)
 
 SS_INIT, SS_SUCCESS, SS_FAILED = range(3)
 """Solver status values (`pypower::solver_status`)"""
@@ -90,6 +90,8 @@ class ModuleState: # pylint: disable=too-many-instance-attributes
         self.gencostdata: list[list]|None = None
         self.dclinedata: list[list]|None = None
         self.dclinecostdata: list[list]|None = None
+        self.solvers = SOLVER_PF
+        """`pypower::qsts_solvers` as read at initialization (decision 1.16)"""
         self.result: Any = None
         """Last solver result (`None` before the first solution)"""
         self.solved = False
@@ -115,7 +117,7 @@ class ModuleState: # pylint: disable=too-many-instance-attributes
     def opf_needed(self, t:int) -> bool:
         """`opf_needed()`"""
         interval = float(g(self.model, "opf_update_interval") or 0.0)
-        return bool(g(self.model, "enable_opf")) and (interval == 0 or math.fmod(t, interval) == 0)
+        return bool(self.solvers & SOLVER_OPF) and (interval == 0 or math.fmod(t, interval) == 0)
 
 #
 # Initialization
@@ -151,7 +153,14 @@ def on_init(state:ModuleState) -> bool:
     """gridlabd `on_init()`"""
     # pylint: disable=too-many-return-statements,too-many-branches,too-many-statements
     model = state.model
-    enable_opf = bool(g(model, "enable_opf"))
+    state.solvers = int(g(model, "qsts_solvers"))
+    if state.solvers not in (SOLVER_PF, SOLVER_OPF, SOLVER_PF|SOLVER_OPF):
+        gl_error("pypower::qsts_solvers must be PF, OPF, or PF|OPF")
+        return False
+    if str(g(model, "enable_opf") or "").strip('"').upper() in ("TRUE", "1"):
+        # arras accepts module globals that the module does not define
+        gl_warning("pypower::enable_opf is not used; set pypower::qsts_solvers to OPF or PF|OPF to run the OPF")
+    enable_opf = bool(state.solvers & SOLVER_OPF)
     if enable_opf and len(state.gens) != len(state.gencosts):
         gl_warning(f"pypower OPF solver requires the number of gencost records ({len(state.gencosts)}) to match the number of gen records ({len(state.gens)})")
 
@@ -215,6 +224,7 @@ def on_init(state:ModuleState) -> bool:
     data["debug"] = bool(model.globals.getvalue("debug"))
     solver_method = int(g(model, "solver_method"))
     data["solver_method"] = solver_method
+    data["qsts_solvers"] = state.solvers
     maximum_iterations = int(g(model, "maximum_iterations") or 0)
     if maximum_iterations > 0 and 0 < solver_method <= 4:
         data[MAXITER_NAMES[solver_method-1]] = maximum_iterations

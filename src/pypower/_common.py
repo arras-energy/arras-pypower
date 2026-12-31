@@ -49,6 +49,11 @@ OBJECT_FLAGS = {"NONE": 0, "HASPLC": 0x1, "LOCKED": 0x2, "RERANKED": 0x4000, "RE
     "DELTAMODE": 0x40, **MESSAGE_FLAGS}
 """Keywords of the object `flags` header (gridlabd `oflags[]`)"""
 
+SOLVER_PF = 1
+SOLVER_OPF = 2
+QSTS_SOLVERS = {"PF": SOLVER_PF, "OPF": SOLVER_OPF}
+"""Keywords of the `pypower::qsts_solvers` global (decision 1.16)"""
+
 class PypowerError(ArrasException):
     """Pypower module error"""
 

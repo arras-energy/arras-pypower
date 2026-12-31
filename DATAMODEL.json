@@ -108,13 +108,16 @@
       "default": "+100 MVA",
       "description": "Base MVA value"
     },
-    "pypower::enable_opf": {
-      "type": "bool",
+    "pypower::qsts_solvers": {
+      "type": "set",
       "unit": null,
-      "keywords": {},
+      "keywords": {
+        "PF": 1,
+        "OPF": 2
+      },
       "access": "PUBLIC",
-      "default": "FALSE",
-      "description": "Flag to enable optimal powerflow (OPF) solver"
+      "default": "PF",
+      "description": "Solvers to run at each solution (OPF runs before PF when both are set)"
     },
     "pypower::opf_update_interval": {
       "type": "double",
@@ -122,7 +125,7 @@
       "keywords": {},
       "access": "PUBLIC",
       "default": "+0 s",
-      "description": "Interval at which to update OPF solution (only if enable_opf is TRUE, 0 is always)"
+      "description": "Interval at which to update OPF solution (only if qsts_solvers includes OPF, 0 is always)"
     },
     "pypower::stop_on_failure": {
       "type": "bool",

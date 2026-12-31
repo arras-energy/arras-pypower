@@ -19,7 +19,7 @@ Description
 -----------
 
 A cost model is a row of PYPOWER's gencost table, used when
-`pypower::enable_opf` is true. Given a model, a cost model is expected to:
+`pypower::qsts_solvers` includes `OPF`. Given a model, a cost model is expected to:
 
 1. find the first `gen` among its parent and the parent's ancestors, and
    refuse a cost model that has none;

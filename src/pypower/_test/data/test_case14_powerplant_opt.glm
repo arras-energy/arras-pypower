@@ -8,7 +8,7 @@ module pypower
 {
     maximum_timestep 3600; // gridlabd: 1h
     message_flags DEBUG|VERBOSE;
-    enable_opf TRUE;
+    qsts_solvers OPF;
     opf_update_interval 3600; // gridlabd: 1h
 }
 

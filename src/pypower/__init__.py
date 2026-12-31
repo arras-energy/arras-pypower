@@ -22,7 +22,7 @@ Syntax
         solver_method {NR,FD_XB,FD_BX,GS};
         maximum_timestep <real> s;
         baseMVA <real> MVA;
-        enable_opf {TRUE,FALSE};
+        qsts_solvers {PF,OPF,PF|OPF};
         opf_update_interval <real> s;
         stop_on_failure {TRUE,FALSE};
         save_case {TRUE,FALSE};
@@ -101,7 +101,11 @@ Globals
 - `pypower::maximum_timestep`: the longest time (s) between solutions (0:
   no limit).
 - `pypower::baseMVA`: base MVA (100).
-- `pypower::enable_opf`: solve an OPF with the `gencost` data.
+- `pypower::qsts_solvers`: the solvers run at each solution, a set of `PF`
+  (1, default) and `OPF` (2). `PF` runs the power flow. `OPF` runs the
+  optimal power flow with the `gencost` data. `PF|OPF` runs the OPF, then
+  the power flow from the OPF's results. It is read once, at
+  initialization.
 - `pypower::opf_update_interval`: interval (s) at which OPF results are
   received (0: always).
 - `pypower::stop_on_failure`: stop the run when the solver fails.
@@ -153,7 +157,8 @@ During a run, the module is expected to:
    added to `sys.path`), call its `on_init()` (which must return `True`),
    and keep its `on_precommit`, `on_sync`, `on_commit`, and `on_term`
    functions; and allocate the solver data with the options above (read
-   once, here); warn when `enable_opf` is true and the numbers of `gen`
+   once, here); stop when `qsts_solvers` is
+   empty; warn when it includes `OPF` and the numbers of `gen`
    and `gencost` objects differ;
 2. do nothing in its solvers when there is no bus or no branch;
 3. at each precommit (after the objects' precommits), send the object
@@ -278,7 +283,11 @@ Differences from gridlabd (as of gridlabd master 076e78a, 2026-08-16)
    from that solution, so a diverging case repeats the time step until
    the iteration limit ends the run with "convergence iteration limit
    reached" (#31).
-8. See each class's module for the differences that remain.
+8. `pypower::qsts_solvers` replaces gridlabd's `pypower::enable_opf`: `PF`
+   is `enable_opf FALSE`, `OPF` is `enable_opf TRUE`, and `PF|OPF` has no
+   gridlabd equivalent (decision 1.16, #35). A model that sets
+   `enable_opf TRUE` gets a warning, and the setting has no effect.
+9. See each class's module for the differences that remain.
 
 References
 ----------
@@ -296,7 +305,7 @@ from typing import Any
 from arras.module import Module
 from arras.oclass import Class
 
-from ._common import MODULE, MESSAGE_FLAGS, PypowerError, runner
+from ._common import MODULE, MESSAGE_FLAGS, QSTS_SOLVERS, SOLVER_PF, PypowerError, runner
 from ._module import solver_preinit, solver_precommit, solver_sync, solver_commit, solver_term
 from .bus import Bus
 from .branch import Branch
@@ -337,8 +346,8 @@ GLOBALS: tuple[tuple[str,Any,str,dict[str,Any]],...] = (
     ("solver_method", "NR", "enumeration", {"keywords": {"GS": 4, "FD_BX": 3, "FD_XB": 2, "NR": 1}, "description": "PyPower solver method to use"}),
     ("maximum_timestep", 0.0, "double", {"unit": "s", "description": "Maximum timestep allowed between solutions"}),
     ("baseMVA", 100.0, "double", {"unit": "MVA", "description": "Base MVA value"}),
-    ("enable_opf", False, "bool", {"description": "Flag to enable optimal powerflow (OPF) solver"}),
-    ("opf_update_interval", 0.0, "double", {"unit": "s", "description": "Interval at which to update OPF solution (only if enable_opf is TRUE, 0 is always)"}),
+    ("qsts_solvers", SOLVER_PF, "set", {"keywords": QSTS_SOLVERS, "description": "Solvers to run at each solution (OPF runs before PF when both are set)"}),
+    ("opf_update_interval", 0.0, "double", {"unit": "s", "description": "Interval at which to update OPF solution (only if qsts_solvers includes OPF, 0 is always)"}),
     ("stop_on_failure", False, "bool", {"description": "Flag to stop simulation on solver failure"}),
     ("save_case", False, "bool", {"description": "Flag to save pypower case data and results"}),
     ("controllers_path", "", "char1024", {"description": "Path to find module containing controller functions"}),

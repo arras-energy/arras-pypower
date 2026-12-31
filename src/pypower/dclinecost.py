@@ -20,7 +20,7 @@ Description
 
 A DC line cost model is a row of PYPOWER's `dclinecost` table, which
 gives the cost of the flow at the 'from' end of a DC line in the format of
-the `gencost` table. It is used when `pypower::enable_opf` is true. Given a
+the `gencost` table. It is used when `pypower::qsts_solvers` includes `OPF`. Given a
 model, a DC line cost model is expected to:
 
 1. find the first `dcline` among its parent and the parent's ancestors,

@@ -4,7 +4,7 @@
 
 module pypower
 {
-    enable_opf TRUE;
+    qsts_solvers OPF;
     save_case TRUE;
     save_format PY;
 }

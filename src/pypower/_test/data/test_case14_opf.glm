@@ -22,7 +22,7 @@ module assert;
 
 module pypower
 {
-    enable_opf TRUE;
+    qsts_solvers OPF;
 }
 
 module assert;

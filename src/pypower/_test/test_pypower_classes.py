@@ -96,11 +96,11 @@ def test_solver_failure_stops(helpers):
     assert len(warnings) == 1  # one solve: no resolve was asked for
 
 def test_opf(helpers):
-    """With `enable_opf` and gencost objects the OPF runs (with tight
+    """With `qsts_solvers OPF` and gencost objects the OPF runs (with tight
     tolerances: the defaults are gridlabd's loose ones) and its multipliers
     are received; a missing gencost is a warning"""
     glm = helpers.THREE_BUS.replace("rateA 100 MVA", "rateA 250 MVA") + """
-        module pypower { enable_opf TRUE; maximum_iterations_opf 100; opf_feasibility_tolerance 1e-6;
+        module pypower { qsts_solvers OPF; maximum_iterations_opf 100; opf_feasibility_tolerance 1e-6;
             opf_gradient_tolerance 1e-6; opf_condition_tolerance 1e-6; opf_cost_tolerance 1e-6; }
         object gencost { parent g1; model POLYNOMIAL; costs "0.01,10,0"; }
         """
@@ -108,8 +108,43 @@ def test_opf(helpers):
     assert runner.returncode == exitcodes.SUCCESS, runner.stderr
     assert value(runner, "b2", "lam_P") > 10
     assert value(runner, "g1", "Pg") == pytest.approx(90.31, abs=0.01)
-    runner = helpers.run(helpers.THREE_BUS + "module pypower { enable_opf TRUE; }")
+    runner = helpers.run(helpers.THREE_BUS + "module pypower { qsts_solvers OPF; }")
     assert any("requires the number of gencost records (0)" in x for x in helpers.warnings(runner))
+
+@pytest.mark.parametrize("setting,solvers", [("", "PF"), ("qsts_solvers PF;", "PF"), ("qsts_solvers OPF;", "OPF"),
+    ("qsts_solvers PF|OPF;", "PF|OPF"), ("qsts_solvers 3;", "PF|OPF")])
+def test_qsts_solvers(helpers, setting, solvers):
+    """`qsts_solvers` selects the solvers of a run: a costly generator on
+    the reference bus carries the load in a power flow and is backed down
+    by the OPF, whose dispatch and multipliers the power flow keeps"""
+    glm = helpers.THREE_BUS.replace("rateA 100 MVA", "rateA 250 MVA").replace(
+        "object bus { name b2; type PQ; baseKV 230 kV; Pd 50 MW; Qd 20 MVAr; }",
+        "object bus { name b2; type PV; baseKV 230 kV; Pd 50 MW; Qd 20 MVAr;"
+        " object gen { name g2; Pmax 60 MW; Qmax 100 MVAr; Qmin -100 MVAr; Vg 1.0 pu.kV; }; }") + """
+        module pypower { SETTING maximum_iterations_opf 100; opf_feasibility_tolerance 1e-6;
+            opf_gradient_tolerance 1e-6; opf_condition_tolerance 1e-6; opf_cost_tolerance 1e-6; }
+        object gencost { parent g1; model POLYNOMIAL; costs "0.01,20,0"; }
+        object gencost { parent g2; model POLYNOMIAL; costs "0.01,10,0"; }
+        """.replace("SETTING", setting)
+    runner = helpers.run(glm)
+    assert runner.returncode == exitcodes.SUCCESS, runner.stderr
+    assert runner.model.globals.get("pypower::qsts_solvers") == solvers
+    assert runner.model.globals.get("pypower::solver_status") == "SUCCESS"
+    opf = "OPF" in solvers
+    assert value(runner, "g2", "Pg") == pytest.approx(60 if opf else 0, abs=1e-3)
+    assert (value(runner, "b2", "lam_P") > 10) == opf
+
+def test_qsts_solvers_checks(helpers):
+    """An empty set stops the run at initialization; gridlabd's
+    `enable_opf TRUE` is a warning"""
+    runner = helpers.run(helpers.THREE_BUS + "module pypower { qsts_solvers 0; }")
+    assert runner.returncode != exitcodes.SUCCESS
+    assert any("qsts_solvers must be PF, OPF, or PF|OPF" in x for x in helpers.errors(runner))
+    runner = helpers.run(helpers.THREE_BUS + "module pypower { enable_opf TRUE; }")
+    assert runner.returncode == exitcodes.SUCCESS, runner.stderr
+    assert any("pypower::enable_opf is not used" in x for x in helpers.warnings(runner))
+    runner = helpers.run(helpers.THREE_BUS + "module pypower { enable_opf FALSE; }")
+    assert not any("enable_opf" in x for x in helpers.warnings(runner))
 
 def test_opf_piecewise(helpers):
     """Piecewise linear gencosts dispatch their generators (gridlabd's
@@ -119,7 +154,7 @@ def test_opf_piecewise(helpers):
         "object bus { name b2; type PQ; baseKV 230 kV; Pd 50 MW; Qd 20 MVAr; }",
         "object bus { name b2; type PV; baseKV 230 kV; Pd 50 MW; Qd 20 MVAr;"
         " object gen { name g2; Pmax 60 MW; Qmax 100 MVAr; Qmin -100 MVAr; }; }") + """
-        module pypower { enable_opf TRUE; maximum_iterations_opf 100; opf_feasibility_tolerance 1e-6;
+        module pypower { qsts_solvers OPF; maximum_iterations_opf 100; opf_feasibility_tolerance 1e-6;
             opf_gradient_tolerance 1e-6; opf_condition_tolerance 1e-6; opf_cost_tolerance 1e-6; }
         object gencost { parent g1; model PIECEWISE; costs "0,0,100,2000,200,5000"; }
         object gencost { parent g2; model PIECEWISE; costs "0,0,60,600"; }

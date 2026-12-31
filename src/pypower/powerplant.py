@@ -163,7 +163,8 @@ from typing import Any
 
 from ._base import PypowerClass, prop, keywords, msg
 from ._common import (TS_NEVER, TS_INVALID, MODULE, object_state, global_value, isa, parent_of, ref,
-    get_double, get_complex, get_int, get_text, set_double, set_complex, set_int, set_text, fdiv, csqrt)
+    get_double, get_complex, get_int, get_text, set_double, set_complex, set_int, set_text, fdiv, csqrt,
+    SOLVER_OPF)
 from . import _controller
 from .gen import Gen, add_powerplant, add_output, add_pmax
 from .gencost import CM_POLYNOMIAL
@@ -398,7 +399,7 @@ class Powerplant(PypowerClass):
         state = cls.state(model, name)
         if state["is_dynamic"] and get_int(model, name, "status") != GS_OFFLINE:
             parent = parent_of(model, name)
-            if global_value(model, f"{MODULE}::enable_opf"):
+            if global_value(model, f"{MODULE}::qsts_solvers") & SOLVER_OPF:
                 setpoint = complex(get_double(model, parent, "Pg"), get_double(model, parent, "Qg"))
             else:
                 gen = Gen.state(model, parent)

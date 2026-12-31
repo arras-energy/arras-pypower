@@ -1,4 +1,4 @@
-# arras-energy/arras-pypower — package design (draft 5)
+# arras-energy/arras-pypower — package design (draft 6)
 
 Status: decisions 11.1 to 11.10 agreed for the `pypower` package in
 `arras-energy/arras` (#55), 2026-11-24, and moved here with the package
@@ -10,7 +10,8 @@ arras-energy/arras#108), 2026-12-03; the vendored PYPOWER replaced by the
 `pypower8` dependency (decision 1.11, eudoxys/pypower8#9), 2026-12-04; the
 classes `capacitor`, `condenser`, `dclinecost`, and `switch`, the event
 rule of the model objects, and DC lines solved with `toggle_dcline()`
-(decisions 1.12 to 1.14, #19), 2026-12-07.
+(decisions 1.12 to 1.14, #19), 2026-12-07; the `qsts_solvers` global
+(decision 1.16, #35), 2026-12-31.
 
 ## Purpose
 
@@ -75,6 +76,7 @@ decision N".
 | 1.13 | The model objects (`capacitor`, `condenser`, `dclinecost`, `gencost`, `load`, `powerline`, `powerplant`, `relay`, `shunt`, `switch`, `transformer`) update the case data in fixed events: `precommit` for inputs from external sources (the object's own inputs, which players, schedules, weather, and controllers set, are read and checked), `presync` for state changes to other objects (the case data of the parent, written before the module's `sync` runs the solver; the parent's presync, top-down, resets what its children add), `postsync` for state changes from other objects (the solution read into the object's outputs; a control decision that changes the case data returns the clock to iterate), and `commit` for outputs to external targets (accumulated energy, costs, operations). Object controllers stay in `sync`, where they can make the time step iterate. A branch's `status` is `IN` only while its powerline or transformer (if any) is `IN` and every relay and switch on it is `CLOSED`; every writer computes the same value, so the order of siblings does not matter. Pass configurations name the sync passes each class handles. The moves from gridlabd's events are listed under each class's Differences from gridlabd; they change no value of the validation (1.6) or of the ported autotests (11.10), which pass unchanged. This departs from 11.5 for the timing of these updates only. (2026-12-07, #19) |
 | 1.14 | DC lines change the solution: the solver enables PYPOWER's `toggle_dcline()` (`pypower8.toggle_dcline`) whenever the case has DC lines, passes the `dclinecost` rows to the OPF, and returns the solved DC line rows, from which the module sets the new `dcline` outputs `flow_from` and `flow_to` (and the OPF multipliers, now computed). The flows are sent in PYPOWER's column order (`PF`, `PT`, `QF`, `QT`; gridlabd sends `PF`, `QF`, `PT`, `QT`), and `loss1` is inferred as the loss fraction that the line output and PYPOWER use (gridlabd infers its complement). gridlabd passes the rows to PYPOWER, which ignores them, so its DC lines change nothing; the ported autotest `test_case9dc.glm` still passes (it checks the reference bus voltage). (2026-12-07, #19) |
 | 1.15 | Arras PyPower edits the module's ancillary objects in an *Objects* tab (`pypower.editor._objects`): `load`, `powerplant`, `shunt`, and `capacitor` under *Bus*, `powerplant` and `condenser` under *Generator*, `powerline`, `transformer`, `relay`, and `switch` under *Branch*, a menu cascade by the case object they attach to, as `arras-powerflow` arranges its classes under `node` and `link`. Their properties come from the class behaviors' `PROPERTIES` (inputs only), without loading the module in the editor's process. *Auto* adds the objects the case data gives without changing the module's results: loads take the bus demand (bus `Pd`, `Qd` set to 0; buses with a demand time series are skipped), and the editor's PF adds the demand of the loads that are on, as the module does, so its results do not change either; capacitors take bus `Bs` (which the module's bus resets); powerplants and condensers reproduce generators (a powerplant posts its polynomial costs; the module then sets the generator's reactive limits from `pypower::default_reactive_power_fraction`); powerlines and transformers reproduce branches; open switches mark branches out of service. Saving a GLM model owns the ancillary classes (`GLM_OWNS_OBJECTS`) only when the editor read all their objects; with `#` directives, a parent that is not a case object, or an unnamed object with nested objects, they are read only and kept as they are. `.py` and `.json` cases keep them as `objects`. (2026-12-09, #25) |
+| 1.16 | `pypower::qsts_solvers`, a set of `PF` (1, default) and `OPF` (2), selects the solvers of each solution and replaces gridlabd's `pypower::enable_opf` (#35). With `PF\|OPF`, `pypower.solver` runs the OPF, then the power flow from its results: generator `Pg`, `Qg`, and `Vg`, DC line flows and terminal voltages, and bus voltages as initial values. The solution received is the power flow's, with the OPF's multipliers, so the reference generator takes up the OPF's power mismatch. The power flow does not run when the OPF fails. The set is read once, at initialization, where an empty set is an error. `arras` accepts module globals that a module does not define, so `enable_opf TRUE` would be ignored without a message; the module gives a warning. The OPF tolerances keep gridlabd's loose defaults. |
 
 ### 11. The `pypower` module
 
@@ -197,13 +199,13 @@ graph LR
 | `load(model)` | `arras.model.Model.load_module("pypower")` (entry point) | loads the module in `Module.registry` with its solvers; registers the 18 classes (once per process); creates the `pypower::` globals in the model |
 | `init`, `precommit`, `presync`, `sync`, `postsync`, `commit` `(name, t)` | the event handlers of the classes | the object behavior of each class (11.1); raise `PypowerError` outside a run or for an object of another class |
 | `classes()` | users | the registered classes of module `pypower`, in registration order |
-| `pypower.solver.solver(pf_case)` | the module solvers | solves a case with PYPOWER (`runpf()` or `runopf()`) as gridlabd's `pypower_solver.py` does; saves case files on request |
+| `pypower.solver.solver(pf_case)` | the module solvers | solves a case with PYPOWER (`runpf()`, `runopf()`, or `runopf()` then `runpf()`, 1.16) as gridlabd's `pypower_solver.py` does; saves case files on request |
 
 ## Data sources and method
 
 | output | source |
 |---|---|
-| bus voltages, generator outputs, branch flows, DC line flows, OPF multipliers | `pypower8` (MATPOWER 8.1 with the PYPOWER 5.1.16 API, 1.11): `runpf()` (`NR`, `FD_XB`, `FD_BX`, `GS`, DC) or `runopf()` |
+| bus voltages, generator outputs, branch flows, DC line flows, OPF multipliers | `pypower8` (MATPOWER 8.1 with the PYPOWER 5.1.16 API, 1.11): `runpf()` (`NR`, `FD_XB`, `FD_BX`, `GS`, DC), `runopf()`, or both (1.16) |
 | bus and powerplant weather | weather files of `bus` and `weather` objects (`_weather.py`) |
 | values by location | `geodata` files |
 | controlled values | the functions of the controllers module (11.8) |

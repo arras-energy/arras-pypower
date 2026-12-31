@@ -30,7 +30,7 @@ def init_error(helpers, glm:str, message:str) -> None:
     assert any(message in line for line in helpers.errors(runner)), runner.stderr
 
 OPF = """
-module pypower { enable_opf TRUE; maximum_iterations_opf 100; opf_feasibility_tolerance 1e-6;
+module pypower { qsts_solvers OPF; maximum_iterations_opf 100; opf_feasibility_tolerance 1e-6;
     opf_gradient_tolerance 1e-6; opf_condition_tolerance 1e-6; opf_cost_tolerance 1e-6; }
 object gencost { name gc1; parent g1; model POLYNOMIAL; costs "0.01,10,0"; }
 """

@@ -44,6 +44,7 @@ The autotests are changed only where `arras` needs it:
   `maximum_timestep 1h` and `opf_update_interval 1h` are `3600`,
   `autosize_angle 60 deg` is `1.0471975511965976` (rad), because
   `arras.globals` accepts only the declared unit (`arras` open question 2, arras-energy/arras#12).
+- `enable_opf TRUE` is `qsts_solvers OPF` (decision 1.16).
 - `voltage_high 1.05 pu` and `voltage_low 0.95 pu` of
   `test_shunt_capacitor.glm` are `1.05` and `0.95` (unitless
   properties); `baseKV (${BASEKV}/2)` of `test_autosize.glm` is
